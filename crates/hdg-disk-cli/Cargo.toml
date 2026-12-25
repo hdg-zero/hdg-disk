@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
+hdg-disk-agent = { path = "../hdg-disk-agent" }
 hdg-disk-core = { path = "../hdg-disk-core" }
 hdg-disk-helper = { path = "../hdg-disk-helper" }
 hdg-disk-index = { path = "../hdg-disk-index" }

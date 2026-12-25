@@ -11,6 +11,7 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 
+use hdg_disk_agent::{Environment, Settings};
 use hdg_disk_core::{
     DirSummary, NodeId, ScanError, ScanOptions, ScannerBackend, export_ncdu_json, format_bar,
     format_bytes, format_optional_bytes, format_rate, format_signed_bytes, scan, scan_open_deleted,
@@ -223,6 +224,12 @@ enum Commands {
         drive: String,
     },
 
+    /// Monte les disques amovibles dès leur branchement, avec des notifications
+    ///
+    /// Reste au premier plan : c'est le programme de l'unité utilisateur hdg-disk-agent.service.
+    /// Réglages : ~/.config/hdg-disk/agent.toml, lus au démarrage.
+    Agent,
+
     /// Affiche la santé SMART des disques
     Health {
         /// Disque, ou l'un de ses volumes (tous par défaut)
@@ -271,6 +278,12 @@ fn resolve_excludes(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
                 .with_context(|| format!("--exclude {} introuvable", path.display()))
         })
         .collect()
+}
+
+fn agent() -> Result<()> {
+    let settings = Settings::load(&Settings::path())?;
+    let environment = Environment::of_session(&settings)?;
+    hdg_disk_agent::run(settings, environment)
 }
 
 /// Termine sans bruit quand le lecteur ferme le tube (`hdg-disk … | head`), au lieu de paniquer.
@@ -676,6 +689,7 @@ fn run() -> Result<()> {
         Commands::Unlock { volume } => volumes::unlock(&volume)?,
         Commands::Lock { volume } => volumes::lock(&volume)?,
         Commands::Eject { drive } => volumes::eject(&drive)?,
+        Commands::Agent => agent()?,
         Commands::Health {
             drive,
             refresh,
