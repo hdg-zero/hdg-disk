@@ -13,6 +13,8 @@ Installation de hdg-disk depuis l'archive portable
 Usage:
   ./install.sh            Installe hdg-disk et hdg-disk-gui dans ~/.local (sans root)
   ./install.sh --system   Installe tout le système (binaires, helper D-Bus, Polkit, systemd, hook pacman)
+
+L'agent de montage automatique est installé dans les deux cas, sans être activé.
 EOF
     exit 0
 fi
@@ -20,13 +22,17 @@ fi
 if [[ "$MODE" == "user" ]]; then
     BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
     APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+    UNIT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/systemd/user"
     ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
     install -Dm755 "$SCRIPT_DIR/bin/hdg-disk" "$BIN_DIR/hdg-disk"
     install -Dm755 "$SCRIPT_DIR/bin/hdg-disk-gui" "$BIN_DIR/hdg-disk-gui"
     install -Dm644 "$SCRIPT_DIR/packaging/arch/hdg-disk.desktop" "$APP_DIR/hdg-disk.desktop"
     install -Dm644 "$SCRIPT_DIR/packaging/arch/hdg-disk.svg" "$ICON_DIR/hdg-disk.svg"
+    install -Dm644 "$SCRIPT_DIR/packaging/arch/hdg-disk-agent.service" "$UNIT_DIR/hdg-disk-agent.service"
+    sed -i "s|^ExecStart=/usr/bin/hdg-disk |ExecStart=\"$BIN_DIR/hdg-disk\" |" "$UNIT_DIR/hdg-disk-agent.service"
     echo "hdg-disk installé dans $BIN_DIR (hdg-disk, hdg-disk-gui)."
     echo "Vérifiez que $BIN_DIR est dans votre PATH."
+    echo "Montage automatique, non activé : systemctl --user daemon-reload && systemctl --user enable --now hdg-disk-agent.service"
     echo "Pour installer aussi hdg-disk-helper (D-Bus + Polkit + hook pacman), lancez : sudo ./install.sh --system"
 else
     if [[ "$(id -u)" -ne 0 ]]; then
@@ -41,6 +47,7 @@ else
     fi
     install -Dm644 "$SCRIPT_DIR/packaging/arch/90-hdg-disk-pacman.hook" /usr/share/libalpm/hooks/90-hdg-disk-pacman.hook
     install -Dm644 "$SCRIPT_DIR/packaging/arch/hdg-disk-helper.service" /usr/lib/systemd/system/hdg-disk-helper.service
+    install -Dm644 "$SCRIPT_DIR/packaging/arch/hdg-disk-agent.service" /usr/lib/systemd/user/hdg-disk-agent.service
     install -Dm644 "$SCRIPT_DIR/packaging/arch/io.github.hdg_zero.Disk.conf" /usr/share/dbus-1/system.d/io.github.hdg_zero.Disk.conf
     install -Dm644 "$SCRIPT_DIR/packaging/arch/io.github.hdg_zero.Disk.service" /usr/share/dbus-1/system-services/io.github.hdg_zero.Disk.service
     install -Dm644 "$SCRIPT_DIR/packaging/arch/io.github.hdg-zero.disk.policy" /usr/share/polkit-1/actions/io.github.hdg-zero.disk.policy
@@ -48,4 +55,5 @@ else
     install -Dm644 "$SCRIPT_DIR/packaging/arch/hdg-disk.svg" /usr/share/icons/hicolor/scalable/apps/hdg-disk.svg
     install -Dm644 "$SCRIPT_DIR/README.md" /usr/share/doc/hdg-disk/README.md
     echo "hdg-disk installé sur le système (/usr/bin/hdg-disk, hdg-disk-gui, /usr/lib/hdg-disk/hdg-disk-helper)."
+    echo "Montage automatique, non activé. Dans votre session, sans sudo : systemctl --user enable --now hdg-disk-agent.service"
 fi
