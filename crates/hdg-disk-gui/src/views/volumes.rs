@@ -10,7 +10,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use egui::{Align, Color32, RichText, Sense};
 use hdg_disk_core::format_bytes;
 use hdg_disk_volumes::{
-    Client, Drive, Health, HealthStatus, StorageState, Usage, Volume, VolumeContent, watch,
+    Client, Detail, Drive, Health, HealthStatus, StorageState, Usage, Volume, VolumeContent, watch,
 };
 use zeroize::Zeroizing;
 
@@ -117,9 +117,9 @@ impl VolumesViewState {
         std::thread::spawn(move || {
             let mut failure = None;
             let result = Client::connect().and_then(|client| {
-                watch(&client, |state| {
-                    let received = match state {
-                        Ok(state) => tx.send(Event::State(state)).is_ok(),
+                watch(&client, Detail::Full, |update| {
+                    let received = match update {
+                        Ok(update) => tx.send(Event::State(update.state)).is_ok(),
                         Err(err) => {
                             failure = Some(err);
                             false

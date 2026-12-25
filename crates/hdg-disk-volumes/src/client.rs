@@ -7,17 +7,24 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
-use futures_util::StreamExt;
+use futures_util::{StreamExt, stream};
 use zbus::fdo::ManagedObjects;
 use zbus::message::Type;
 use zbus::{Connection, MatchRule, MessageStream, OwnedVariant, Variant, block_on};
 use zeroize::Zeroizing;
 
 use crate::busy::processes_using;
-use crate::model::{Drive, IFACE_ATA, IFACE_NVME, StorageState, Volume, VolumeContent};
+use crate::model::{
+    Drive, IFACE_ATA, IFACE_FILESYSTEM, IFACE_NVME, StorageState, Volume, VolumeContent,
+};
+use crate::props::Props;
 
 const SERVICE: &str = "org.freedesktop.UDisks2";
 const ROOT: &str = "/org/freedesktop/UDisks2";
+/// Opérations en cours, sans effet sur l'état lu.
+const JOBS: &str = "/org/freedesktop/UDisks2/jobs/";
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 /// Un branchement émet des dizaines de signaux : ils sont regroupés avant de relire l'état.
 const SETTLE: Duration = Duration::from_millis(200);
 /// Délai au-delà duquel l'état est relu même si les signaux continuent.
@@ -42,17 +49,18 @@ impl Client {
 
     /// Lit les disques et volumes présents.
     pub fn state(&self) -> Result<StorageState> {
-        let reply = self.call(
-            ROOT,
-            "org.freedesktop.DBus.ObjectManager",
-            "GetManagedObjects",
-            &(),
-        )?;
+        self.read(Detail::Full)
+    }
+
+    fn read(&self, detail: Detail) -> Result<StorageState> {
+        let reply = self.call(ROOT, OBJECT_MANAGER, "GetManagedObjects", &())?;
         let objects: ManagedObjects = reply.body().deserialize()?;
 
         let mut nvme_attributes = HashMap::new();
         for (path, interfaces) in &objects {
-            if !interfaces.keys().any(|name| name.as_str() == IFACE_NVME) {
+            if detail == Detail::Volumes
+                || !interfaces.keys().any(|name| name.as_str() == IFACE_NVME)
+            {
                 continue;
             }
             // Échoue tant que le disque n'a pas été lu : ses attributs restent alors inconnus.
@@ -98,14 +106,29 @@ impl Client {
         if read_only {
             options.insert("options", Variant::from("ro"));
         }
-        let reply = self
-            .call(
-                &volume.object,
-                "org.freedesktop.UDisks2.Filesystem",
-                "Mount",
-                &(options,),
-            )
-            .with_context(|| format!("montage de {}", volume.display_name()))?;
+        self.request_mount(volume, options)
+            .map_err(explain)
+            .with_context(|| format!("montage de {}", volume.display_name()))
+    }
+
+    /// Monte le volume sans qu'aucune demande de mot de passe puisse surgir.
+    ///
+    /// Renvoie `None` si un autre programme l'a monté entre-temps.
+    pub fn mount_unattended(&self, volume: &Volume) -> Result<Option<PathBuf>> {
+        let options = Options::from([("auth.no_user_interaction", Variant::from(true))]);
+        match self.request_mount(volume, options) {
+            Ok(path) => Ok(Some(path)),
+            Err(zbus::Error::MethodError(name, ..))
+                if name.as_str() == "org.freedesktop.UDisks2.Error.AlreadyMounted" =>
+            {
+                Ok(None)
+            }
+            Err(err) => Err(explain(err).context(format!("montage de {}", volume.display_name()))),
+        }
+    }
+
+    fn request_mount(&self, volume: &Volume, options: Options<'_>) -> zbus::Result<PathBuf> {
+        let reply = self.request(&volume.object, IFACE_FILESYSTEM, "Mount", &(options,))?;
         let path: String = reply.body().deserialize()?;
         Ok(path.into())
     }
@@ -122,7 +145,7 @@ impl Client {
         for mount_point in mount_points {
             self.call(
                 &volume.object,
-                "org.freedesktop.UDisks2.Filesystem",
+                IFACE_FILESYSTEM,
                 "Unmount",
                 &(Options::new(),),
             )
@@ -247,43 +270,167 @@ impl Client {
     where
         B: serde::Serialize + zbus::zvariant::DynamicType,
     {
+        self.request(path, interface, method, body).map_err(explain)
+    }
+
+    fn request<B>(
+        &self,
+        path: &str,
+        interface: &str,
+        method: &str,
+        body: &B,
+    ) -> zbus::Result<zbus::Message>
+    where
+        B: serde::Serialize + zbus::zvariant::DynamicType,
+    {
         block_on(
             self.conn
                 .call_method(Some(SERVICE), path, Some(interface), method, body),
         )
-        .map_err(explain)
     }
+}
+
+/// Ce que [`watch`] suit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Detail {
+    Full,
+    /// Sans la santé : UDisks2 la relit toutes les dix minutes, ce qui réveillerait pour rien.
+    Volumes,
+}
+
+/// État relu après un changement, avec ce que la comparaison de deux états ne montre pas.
+#[derive(Debug, Clone, Default)]
+pub struct Update {
+    pub state: StorageState,
+    /// Volumes montés (`true`) ou démontés depuis l'état précédent, par objet, même s'ils ont
+    /// disparu depuis.
+    pub mounts: HashMap<String, bool>,
+    /// UDisks2 a redémarré : les dates de détection ont été recalculées.
+    pub restarted: bool,
+}
+
+enum Signal {
+    Changed,
+    MountPoints { object: String, mounted: bool },
+    Service { running: bool },
 }
 
 /// Transmet l'état initial, puis l'état à chaque changement, tant que `on_change` le demande.
 ///
-/// Bloque le thread appelant sans le réveiller entre deux signaux.
+/// Bloque le thread appelant sans le réveiller entre deux signaux. Un arrêt d'UDisks2 est attendu
+/// sans le relancer, et l'état est relu à son retour.
 pub fn watch(
     client: &Client,
-    mut on_change: impl FnMut(Result<StorageState>) -> ControlFlow<()>,
+    detail: Detail,
+    mut on_change: impl FnMut(Result<Update>) -> ControlFlow<()>,
 ) -> Result<()> {
-    let rule = MatchRule::builder()
+    let storage = MatchRule::builder()
         .msg_type(Type::Signal)
         .path_namespace(ROOT)
         .build()?;
+    let service = MatchRule::builder()
+        .msg_type(Type::Signal)
+        .sender("org.freedesktop.DBus")
+        .interface("org.freedesktop.DBus")
+        .member("NameOwnerChanged")
+        .add_arg(SERVICE)
+        .build()?;
     // Abonnement avant la première lecture : aucun changement ne passe entre les deux.
-    let mut signals = block_on(MessageStream::for_match_rule(rule, &client.conn, None))?;
+    let mut signals = stream::select(
+        block_on(MessageStream::for_match_rule(storage, &client.conn, None))?,
+        block_on(MessageStream::for_match_rule(service, &client.conn, None))?,
+    );
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        while let Some(Ok(_)) = block_on(signals.next()) {
-            if tx.send(()).is_err() {
+        while let Some(Ok(message)) = block_on(signals.next()) {
+            if let Some(signal) = Signal::read(&message, detail)
+                && tx.send(signal).is_err()
+            {
                 break;
             }
         }
     });
 
+    let mut pending = Update::default();
+    let mut running = true;
     loop {
-        if on_change(client.state()).is_break() {
-            return Ok(());
+        if running {
+            let update = client.read(detail).map(|state| Update {
+                state,
+                ..std::mem::take(&mut pending)
+            });
+            if on_change(update).is_break() {
+                return Ok(());
+            }
         }
-        rx.recv().context("connexion à UDisks2 perdue")?;
+        let mut signal = rx.recv().context("connexion à UDisks2 perdue")?;
         let deadline = Instant::now() + MAX_DELAY;
-        while Instant::now() < deadline && rx.recv_timeout(SETTLE).is_ok() {}
+        loop {
+            match signal {
+                Signal::Changed => {}
+                Signal::MountPoints { object, mounted } => {
+                    pending.mounts.insert(object, mounted);
+                }
+                Signal::Service { running: now } => {
+                    running = now;
+                    pending.restarted = true;
+                }
+            }
+            if Instant::now() >= deadline {
+                break;
+            }
+            match rx.recv_timeout(SETTLE) {
+                Ok(next) => signal = next,
+                Err(_) => break,
+            }
+        }
+    }
+}
+
+impl Signal {
+    /// `None` si le message ne change rien à ce qui est suivi.
+    fn read(message: &zbus::Message, detail: Detail) -> Option<Self> {
+        let header = message.header();
+        let object = header.path()?.as_str();
+        let interface = header.interface()?.as_str();
+        let member = header.member()?.as_str();
+        let body = message.body();
+        match (interface, member) {
+            ("org.freedesktop.DBus", "NameOwnerChanged") => {
+                let (_, _, owner): (String, String, String) = body.deserialize().ok()?;
+                Some(Self::Service {
+                    running: !owner.is_empty(),
+                })
+            }
+            (OBJECT_MANAGER, "InterfacesAdded" | "InterfacesRemoved") => {
+                // Seul le premier argument, l'objet, est lu.
+                let concerned = body
+                    .deserialize::<zbus::Structure<'_>>()
+                    .ok()
+                    .and_then(|body| match body.fields().first() {
+                        Some(Variant::ObjectPath(path)) => Some(path.to_string()),
+                        _ => None,
+                    });
+                let is_job = concerned.is_some_and(|path| path.starts_with(JOBS));
+                (!is_job).then_some(Self::Changed)
+            }
+            _ if object.starts_with(JOBS) => None,
+            (PROPERTIES, "PropertiesChanged") => {
+                let (changed, values, _): (String, HashMap<String, OwnedVariant>, Vec<String>) =
+                    body.deserialize().ok()?;
+                match changed.as_str() {
+                    IFACE_ATA | IFACE_NVME if detail == Detail::Volumes => None,
+                    IFACE_FILESYSTEM if values.contains_key("MountPoints") => {
+                        Some(Self::MountPoints {
+                            object: object.to_string(),
+                            mounted: !Props::new(&values).paths("MountPoints").is_empty(),
+                        })
+                    }
+                    _ => Some(Self::Changed),
+                }
+            }
+            _ => Some(Self::Changed),
+        }
     }
 }
 

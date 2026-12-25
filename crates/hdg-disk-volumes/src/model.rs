@@ -13,7 +13,7 @@ use crate::props::Props;
 const IFACE_BLOCK: &str = "org.freedesktop.UDisks2.Block";
 const IFACE_DRIVE: &str = "org.freedesktop.UDisks2.Drive";
 const IFACE_ENCRYPTED: &str = "org.freedesktop.UDisks2.Encrypted";
-const IFACE_FILESYSTEM: &str = "org.freedesktop.UDisks2.Filesystem";
+pub(crate) const IFACE_FILESYSTEM: &str = "org.freedesktop.UDisks2.Filesystem";
 const IFACE_PARTITION: &str = "org.freedesktop.UDisks2.Partition";
 const IFACE_PARTITION_TABLE: &str = "org.freedesktop.UDisks2.PartitionTable";
 const IFACE_SWAP: &str = "org.freedesktop.UDisks2.Swapspace";
@@ -43,8 +43,9 @@ pub struct StorageState {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Drive {
+    /// Objet D-Bus. Il peut resservir au rebranchement : voir [`Self::attached_at`].
     #[serde(skip)]
-    pub(crate) object: String,
+    pub object: String,
     pub name: String,
     /// Périphérique du disque entier, absent pour un lecteur vide.
     pub device: Option<PathBuf>,
@@ -53,10 +54,14 @@ pub struct Drive {
     pub removable: bool,
     /// Faux pour un lecteur vide.
     pub media_available: bool,
+    /// Dates de détection du disque et de son support, en microsecondes : elles changent à chaque
+    /// branchement. UDisks2 les recalcule s'il redémarre.
     #[serde(skip)]
-    pub(crate) can_power_off: bool,
+    pub attached_at: (u64, u64),
     #[serde(skip)]
-    pub(crate) ejectable: bool,
+    pub can_power_off: bool,
+    #[serde(skip)]
+    pub ejectable: bool,
     /// Vrai si le disque sait publier sa santé.
     pub smart: bool,
     /// `None` si elle n'a jamais été lue.
@@ -77,9 +82,13 @@ pub enum DriveKind {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Volume {
+    /// Objet D-Bus.
     #[serde(skip)]
-    pub(crate) object: String,
+    pub object: String,
     pub device: PathBuf,
+    /// Numéro de partition, 0 pour un disque sans table de partitions.
+    #[serde(skip)]
+    pub partition: u64,
     pub label: Option<String>,
     pub uuid: Option<String>,
     /// Type détecté : `btrfs`, `vfat`, `crypto_LUKS`…
@@ -88,6 +97,8 @@ pub struct Volume {
     pub read_only: bool,
     /// Volume d'un disque interne : le monter demande une authentification.
     pub system: bool,
+    /// UDisks2 propose de le monter dès le branchement.
+    pub auto: bool,
     pub content: VolumeContent,
 }
 
@@ -112,6 +123,8 @@ pub enum VolumeContent {
 pub struct Usage {
     pub used: u64,
     pub total: u64,
+    /// Espace que l'utilisateur peut encore écrire, réserve de root déduite.
+    pub available: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -303,6 +316,10 @@ impl Drive {
             size: drive.unsigned("Size").unwrap_or(0),
             removable: drive.flag("Removable") || drive.flag("MediaRemovable"),
             media_available: drive.flag("MediaAvailable"),
+            attached_at: (
+                drive.unsigned("TimeDetected").unwrap_or(0),
+                drive.unsigned("TimeMediaDetected").unwrap_or(0),
+            ),
             can_power_off: drive.flag("CanPowerOff"),
             ejectable: drive.flag("Ejectable"),
             smart: nvme.is_some() || ata.is_some(),
@@ -385,6 +402,9 @@ impl Volume {
                 .path("PreferredDevice")
                 .or_else(|| block.path("Device"))
                 .unwrap_or_default(),
+            partition: props(interfaces, IFACE_PARTITION)
+                .and_then(|partition| partition.unsigned("Number"))
+                .unwrap_or(0),
             label: block.text("IdLabel").or_else(|| {
                 props(interfaces, IFACE_PARTITION).and_then(|partition| partition.text("Name"))
             }),
@@ -393,6 +413,7 @@ impl Volume {
             size,
             read_only: block.flag("ReadOnly"),
             system: block.flag("HintSystem"),
+            auto: block.flag("HintAuto"),
             content,
         })
     }
@@ -431,13 +452,15 @@ impl Volume {
 }
 
 impl Usage {
-    fn of(mount_point: &Path) -> Option<Self> {
+    /// Occupation du système de fichiers monté à cet endroit.
+    pub fn of(mount_point: &Path) -> Option<Self> {
         let stats = rustix::fs::statvfs(mount_point).ok()?;
         let total = stats.f_blocks.checked_mul(stats.f_frsize)?;
         let free = stats.f_bfree.checked_mul(stats.f_frsize)?;
         (total > 0).then(|| Self {
             used: total.saturating_sub(free),
             total,
+            available: stats.f_bavail.saturating_mul(stats.f_frsize),
         })
     }
 

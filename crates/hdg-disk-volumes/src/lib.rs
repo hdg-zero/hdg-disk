@@ -8,7 +8,7 @@ mod client;
 mod model;
 mod props;
 
-pub use client::{Client, watch};
+pub use client::{Client, Detail, Update, watch};
 pub use model::{
     Drive, DriveKind, Health, HealthStatus, StorageState, Usage, Volume, VolumeContent,
 };

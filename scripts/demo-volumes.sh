@@ -2,6 +2,9 @@
 # Lance une commande avec de faux disques, sur un bus D-Bus privé : aucun vrai disque n'est touché.
 #   scripts/demo-volumes.sh cargo run -p hdg-disk-cli -- volumes
 #   scripts/demo-volumes.sh cargo run -p hdg-disk-gui
+#   scripts/demo-volumes.sh cargo run -p hdg-disk-cli -- agent
+# L'agent affiche de vraies notifications. La commande donnée au démarrage branche une fausse clé ;
+# remplacer Plug par Unplug pour l'arracher.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -36,5 +39,6 @@ for _ in {1..50}; do
     sleep 0.1
 done
 cat "$work/log" >&2
+echo "Brancher une clé : busctl --address=unix:path=$work/bus call org.freedesktop.UDisks2 /demo io.github.hdg_zero.Disk.Demo Plug" >&2
 
 "$@"
