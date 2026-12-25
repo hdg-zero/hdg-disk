@@ -16,7 +16,10 @@ flowchart LR
         CLI --> CORE
         CLI --> SRC
         CLI --> IDX
+        AGENT["hdg-disk-agent (montage automatique)"]
         CLI --> VOL
+        CLI --> AGENT
+        AGENT --> VOL
         GUI --> CORE
         GUI --> SRC
         GUI --> IDX
@@ -53,8 +56,9 @@ Dans ce projet, seul `hdg-disk-helper` tourne avec privilèges root (activable �
 | `hdg-disk-sources` | Base locale pacman (`/var/lib/pacman/local`), 15 détecteurs Arch + `open_deleted`, marqueurs de projet, résolution XDG, attribution 5 couches, `cgroups v2` / `/proc/<pid>/io`, catalogue de nettoyage sûr | Utilisateur |
 | `hdg-disk-index` | Instantanés `postcard` + `zstd` (< 300 ms au démarrage), base transactionnelle `redb` (historique scans, répertoires, propriétaires) | Utilisateur |
 | `hdg-disk-volumes` | Client UDisks2 : disques, volumes, montage, LUKS, éjection, santé SMART et NVMe, surveillance par signaux | Utilisateur |
+| `hdg-disk-agent` | Agent de session : décision, notifications, verrouillage, réglages. Bibliothèque appelée par `hdg-disk agent` | Utilisateur |
 | `hdg-disk-helper` | Service D-Bus `zbus` (`io.github.hdg_zero.Disk`) protégé par Polkit avec liste blanche fermée d'actions + démon `fanotify` optionnel | Root restreint |
-| `hdg-disk-cli` | Binaire `hdg-disk` (`scan`, `sources`, `programs`, `growth`, `live`, `clean`, `open-deleted`, `volumes`, `mount`, `unmount`, `unlock`, `lock`, `eject`, `health`, `refresh-pacman-index`) | Utilisateur |
+| `hdg-disk-cli` | Binaire `hdg-disk` (`scan`, `sources`, `programs`, `growth`, `live`, `clean`, `open-deleted`, `volumes`, `mount`, `unmount`, `unlock`, `lock`, `eject`, `agent`, `health`, `refresh-pacman-index`) | Utilisateur |
 | `hdg-disk-gui` | Binaire `hdg-disk-gui` (`egui`/`eframe`, 0 % CPU au repos, 6 vues + treemap squarified + modale de confirmation + journal) | Utilisateur |
 
 ## Modèle mémoire de l'arbre (`ScanTree`)
@@ -144,11 +148,58 @@ UDisks2 est retenu plutôt que `mount`, `cryptsetup` et `smartctl` dans le helpe
 | `busy.rs` | Programmes qui retiennent un volume, d'après `/proc` |
 
 - `watch` attend les signaux du service et relit l'état 200 ms après le dernier, 1 s au plus après le premier. Il n'y a aucune interrogation périodique.
+- Un arrêt d'UDisks2 est attendu sans le relancer, et l'état est relu à son retour.
 - `is_critical` protège les volumes du système. L'interface masque l'action, et le client la refuse aussi.
 - Le démontage n'est jamais forcé. L'éjection démonte et verrouille chaque volume, puis éteint le disque ; elle s'arrête au premier échec.
 - La phrase secrète est gardée dans `Zeroizing`. La GUI efface aussi l'historique d'annulation du champ de saisie. Les copies faites par la bibliothèque D-Bus et par UDisks2 échappent à ce contrôle.
 - La santé affichée est la dernière connue d'UDisks2. Une nouvelle lecture peut réveiller le disque : elle n'est faite que sur demande.
 - Les tests parlent en D-Bus réel à un faux service (`tests/support`), et `scripts/demo-volumes.sh` le met à disposition de la CLI et de la GUI. L'accord de Polkit et les vrais disques ne sont pas couverts.
+
+## Agent de montage (`hdg-disk-agent`)
+
+```mermaid
+flowchart LR
+    UDISKS["UDisks2"] -- signaux --> LOOP
+    HYPR["Hyprland"] -- "verrouillé / déverrouillé" --> LOOP
+    NOTIF["Serveur de notifications"] -- "bouton pressé" --> LOOP
+    LOOP["Agent : un canal, une boucle"] --> POLICY["policy.rs : décision"]
+    POLICY --> LOOP
+    LOOP -- "montage, éjection" --> UDISKS
+    LOOP -- "une notification par disque" --> NOTIF
+    LOOP -- "xdg-open, hdg-disk-gui --unlock" --> APPS["Programmes ouverts à la demande"]
+```
+
+| Fichier | Rôle |
+| --- | --- |
+| `policy.rs` | Compare le nouvel état à la mémoire de l'agent et rend les actions. Ni D-Bus, ni horloge, ni entrée-sortie |
+| `lib.rs` | Boucle d'événements et exécution des actions |
+| `text.rs` | Textes et boutons, nettoyage des étiquettes |
+| `notifications.rs` | `org.freedesktop.Notifications` |
+| `lock.rs` | Verrouillage, par `hyprland-lock-notify-v1` |
+| `launch.rs`, `settings.rs` | Programmes ouverts, réglages |
+
+- **Identité** : un branchement est reconnu à l'objet du disque et à ses dates `TimeDetected` et `TimeMediaDetected`, un volume à son numéro de partition. `/dev/sdX` peut changer ou passer à un autre disque sans effet, et un retrait suivi d'un retour entre deux lectures reste visible. UDisks2 recalcule ces dates à son démarrage : après un redémarrage, l'objet seul compte.
+- **Un seul essai** : chaque volume est traité une fois par branchement. Un échec n'est pas réessayé et un démontage volontaire est respecté. Relancer l'agent efface cette mémoire.
+- **Volumes concernés** : `HintAuto` sans `HintSystem` ni `HintIgnore`, hors des disques qui portent un volume critique. Le contenu d'un conteneur chiffré est monté par celui qui le déverrouille.
+- **Polkit** : le montage automatique passe `auth.no_user_interaction`. UDisks2 refuse au lieu d'ouvrir une demande.
+- **Retrait** : UDisks2 annonce un démontage avant de retirer l'objet. `Update::mounts` garde cette annonce, même si la lecture suivante ne voit plus le disque : une éjection rapide n'est pas prise pour un arrachage.
+- **Notifications** : la précédente est fermée au lieu d'être remplacée, car Quickshell met à jour un remplacement sans le réafficher. Sans serveur, la dernière de chaque disque attend son arrivée. Les boutons et l'échappement du balisage suivent `GetCapabilities`.
+- **Verrouillage** : `LockedHint` de logind n'est tenu à jour ni par hyprlock, ni par hypridle, ni par Hyprland (sources lues le 2026-12-25). Le protocole d'Hyprland, qu'utilise hypridle, donne l'état réel du verrou. Son fichier XML (BSD-3-Clause) est inclus, car le crate qui le publie est sous LGPL-3.0.
+- **Repos** : chaque fil attend un signal, sans minuterie. `Detail::Volumes` écarte les relevés SMART périodiques d'UDisks2.
+- **Connexion perdue** : l'agent s'arrête en erreur et systemd le relance.
+- **Unité sans durcissement** : le gestionnaire de fichiers ouvert depuis une notification en hériterait. `KillMode=process` le laisse ouvert quand l'agent s'arrête.
+
+Mémoire au repos, 6 s après le démarrage, avec les disques simulés de `scripts/demo-volumes.sh`, lue dans `/proc/<pid>/smaps_rollup` (Ubuntu 24.04, sans compositeur ni serveur de notifications) :
+
+| Programme | PSS | Dont mémoire anonyme |
+| --- | --- | --- |
+| `hdg-disk agent` | 4,6 à 5,3 Mio | 0,7 Mio |
+| L'agent en binaire séparé | 3,1 Mio | 0,5 Mio |
+| `udiskie` 2.5.2, sans icône | 23,1 Mio | 13,6 Mio |
+
+L'écart avec un binaire séparé tient surtout à des pages de code, que le noyau peut reprendre : un binaire de plus n'est pas justifié. `strace` ne relève aucun appel système pendant 20 s de repos.
+
+Les tests d'intégration lancent l'agent sur un bus privé avec un faux UDisks2, un faux serveur de notifications et un faux compositeur. Ils demandent `dbus-daemon`. Polkit, Hyprland et les vrais disques ne sont pas couverts.
 
 ## Mesure des gains
 

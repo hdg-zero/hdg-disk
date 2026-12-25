@@ -2,6 +2,27 @@
 
 Format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon [SemVer](https://semver.org/lang/fr/).
 
+## [0.6.0] - 2026-12-25
+
+### Ajouté
+
+- `hdg-disk agent` monte les clés, cartes et disques externes dès leur branchement. Une notification par disque donne l'espace libre et permet d'ouvrir, de déverrouiller ou d'éjecter.
+- Unité utilisateur `hdg-disk-agent.service`, installée sans être activée.
+- L'agent signale un disque retiré sans éjection et nomme le programme qui empêche une éjection.
+- Rien n'est monté tant que la session Hyprland est verrouillée.
+- Réglages dans `~/.config/hdg-disk/agent.toml` : montage automatique, notifications, volumes à ignorer.
+- `hdg-disk-gui --unlock <volume>` ouvre directement la saisie de la phrase secrète.
+- La sortie JSON de `volumes` indique `auto` pour chaque volume et `available` dans son occupation.
+- `scripts/demo-volumes.sh` peut brancher et arracher une fausse clé, pour essayer l'agent.
+
+### Modifié
+
+- Le paquet dépend de `xdg-utils`, qui ouvre un dossier avec le gestionnaire de fichiers du bureau.
+
+### Corrigé
+
+- L'onglet Volumes se remet à jour après un redémarrage d'UDisks2.
+
 ## [0.5.0] - 2026-12-25
 
 ### Modifié

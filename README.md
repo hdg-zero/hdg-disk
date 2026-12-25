@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-2024-8297a6?style=flat-square&labelColor=000000&logo=rust&logoColor=white)
 ![Licence](https://img.shields.io/badge/Licence-MIT%20%2F%20Apache--2.0-8297a6?style=flat-square&labelColor=000000)
 
-**[Documentation interactive](https://hdg-zero.github.io/hdg-disk/)** · [Télécharger](#-téléchargement--installation) · [Vue d'ensemble](#-pourquoi-hdg-disk-) · [Attribution](#-attribution-en-5-couches) · [CLI](#-utilisation-cli) · [GUI](#-interface-graphique-hdg-disk-gui) · [Volumes](#-volumes--santé-des-disques) · [Sécurité](#-nettoyage-sûr--services)
+**[Documentation interactive](https://hdg-zero.github.io/hdg-disk/)** · [Télécharger](#-téléchargement--installation) · [Vue d'ensemble](#-pourquoi-hdg-disk-) · [Attribution](#-attribution-en-5-couches) · [CLI](#-utilisation-cli) · [GUI](#-interface-graphique-hdg-disk-gui) · [Volumes](#-volumes--santé-des-disques) · [Montage automatique](#montage-automatique) · [Sécurité](#-nettoyage-sûr--services)
 
 <img src="docs/images/arborescence.png" alt="Onglet Arborescence : contenu du dossier personnel et treemap synchronisée" width="900" />
 
@@ -63,6 +63,7 @@ Le paquet installe automatiquement :
 - `hdg-disk` (`/usr/bin/hdg-disk`) et `hdg-disk-gui` (`/usr/bin/hdg-disk-gui`) + entrée bureau `.desktop`
 - `hdg-disk-helper` (`/usr/lib/hdg-disk/hdg-disk-helper`) + conf D-Bus (groupe `wheel`) & politique Polkit (`auth_admin_keep`)
 - L'unité systemd unique `hdg-disk-helper.service` et `/etc/hdg-disk/helper.conf` (fanotify désactivé par défaut)
+- L'unité utilisateur `hdg-disk-agent.service` (montage automatique), non activée
 - Le hook libalpm `90-hdg-disk-pacman.hook` qui rafraîchit `/var/lib/hdg-disk/pacman-db.zst` après chaque transaction `pacman`
 
 ### 2. Archive portable (`.tar.gz`)
@@ -136,7 +137,9 @@ flowchart LR
         SRC["hdg-disk-sources\npacman • 15 détecteurs • cleanup"]
         IDX["hdg-disk-index\nzstd • redb"]
         VOL["hdg-disk-volumes\ndisques • montage • SMART"]
+        AGENT["hdg-disk-agent\nmontage automatique"]
         CLI --> CORE & SRC & IDX & VOL
+        CLI --> AGENT --> VOL
         GUI --> CORE & SRC & IDX & VOL
     end
 
@@ -193,6 +196,7 @@ hdg-disk mount PHOTOS                  # Par nom, UUID ou périphérique ; --rea
 hdg-disk unlock /dev/sdb2              # Demande la phrase secrète, puis monte le contenu
 hdg-disk eject /dev/sdb                # Démonte et verrouille tout, puis éteint le disque
 hdg-disk health --refresh
+hdg-disk agent                         # Montage automatique ; lancé d'ordinaire par systemd
 
 # Nettoyage sûr (toujours en simulation tant que --execute n'est pas passé)
 hdg-disk clean --list
@@ -210,6 +214,7 @@ hdg-disk clean move_to_trash --path ~/.cache/exemple --execute
 
 ```bash
 hdg-disk-gui [CHEMIN]
+hdg-disk-gui --unlock /dev/sdb2        # Ouvre l'onglet Volumes sur la saisie de la phrase secrète
 ```
 
 <div align="center">
@@ -243,6 +248,39 @@ L'interface reprend les couleurs « Verre noir » de [hdg-hyprland](https://gith
 - **Santé** : la dernière mesure connue est affichée sans réveiller le disque. « Relire la santé » ou `--refresh` en demande une nouvelle.
 
 Partitionnement et formatage ne sont pas proposés.
+
+### Montage automatique
+
+Un agent de session monte les clés USB, cartes et disques externes dès leur branchement. Il remplace `udiskie` : arrêtez celui-ci avant, sinon les deux se concurrencent.
+
+```bash
+systemctl --user enable --now hdg-disk-agent.service    # Activer
+systemctl --user disable --now hdg-disk-agent.service   # Arrêter
+journalctl --user -u hdg-disk-agent.service             # Échecs et avertissements
+```
+
+| Événement | Réaction |
+| :--- | :--- |
+| Volume amovible | Monté. Une notification par disque : espace libre, *Ouvrir*, *Éjecter*. |
+| Volume chiffré | Signalé, avec *Déverrouiller*. Aucune demande ne surgit d'elle-même. |
+| Montage impossible | La cause est affichée. Aucun nouvel essai avant un rebranchement. |
+| Volume démonté par vous | Jamais remonté tant qu'il reste branché. |
+| Éjection | « Vous pouvez retirer… », ou le nom du programme qui retient le volume. |
+| Retrait sans éjection | Avertissement si un volume était monté. |
+| Session verrouillée | Rien n'est monté avant le déverrouillage. |
+| Démarrage de l'agent | Les volumes déjà branchés sont montés sans notification, sauf en cas d'échec. |
+
+Seuls les volumes qu'UDisks2 destine au montage automatique sont concernés, jamais un disque interne. Rien n'est ouvert ni exécuté d'office, et aucun mot de passe n'est demandé.
+
+Réglages facultatifs, dans `~/.config/hdg-disk/agent.toml` :
+
+```toml
+automount = true                       # false : signale seulement les volumes chiffrés et les retraits
+notifications = true
+ignore = ["1A2B-3C4D"]                 # UUID, donnés par hdg-disk volumes --json
+```
+
+Ils sont lus au démarrage : `systemctl --user restart hdg-disk-agent.service`. Le verrouillage est suivi par un protocole propre à Hyprland. Avec un autre compositeur, l'agent monte aussi écran verrouillé et l'écrit dans son journal.
 
 ---
 
@@ -278,6 +316,7 @@ sudo systemctl restart hdg-disk-helper.service
 - `crates/hdg-disk-sources` : base pacman, 15 détecteurs, marqueurs, XDG, attribution 5 couches, `cgroups v2`, `cleanup`.
 - `crates/hdg-disk-index` : instantanés `zstd` + historique `redb`.
 - `crates/hdg-disk-volumes` : client UDisks2 (disques, montage, LUKS, éjection, santé).
+- `crates/hdg-disk-agent` : agent de montage automatique et ses notifications.
 - `crates/hdg-disk-helper` : service D-Bus `zbus`, Polkit et démon `fanotify`.
 - `crates/hdg-disk-cli` : binaire CLI `hdg-disk`.
 - `crates/hdg-disk-gui` : binaire GUI `hdg-disk-gui`.
