@@ -50,6 +50,14 @@ enum ActiveTab {
     Volumes,
 }
 
+/// Ce que l'interface montre à l'ouverture.
+pub enum Start {
+    /// Analyse ce dossier, par défaut le dossier personnel.
+    Scan(Option<PathBuf>),
+    /// Demande la phrase secrète de ce volume, sans lancer d'analyse.
+    Unlock(String),
+}
+
 struct ScanCompleted {
     tree: ScanTree,
     findings: Vec<SourceFinding>,
@@ -88,9 +96,13 @@ pub struct DiskApp {
 }
 
 impl DiskApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, initial_path: Option<PathBuf>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, start: Start) -> Self {
         apply_theme(&cc.egui_ctx);
-        let root = initial_path.unwrap_or_else(home_dir);
+        let (path, unlock) = match start {
+            Start::Scan(path) => (path, None),
+            Start::Unlock(volume) => (None, Some(volume)),
+        };
+        let root = path.unwrap_or_else(home_dir);
         let mut app = Self {
             root_input: root.to_string_lossy().into_owned(),
             active_tab: ActiveTab::Sources,
@@ -118,7 +130,13 @@ impl DiskApp {
         };
         app.load_cached(&root);
         app.probe_helper(&cc.egui_ctx);
-        app.start_scan(&cc.egui_ctx);
+        match unlock {
+            Some(volume) => {
+                app.active_tab = ActiveTab::Volumes;
+                app.volumes_state.unlock_when_ready(volume);
+            }
+            None => app.start_scan(&cc.egui_ctx),
+        }
         app
     }
 

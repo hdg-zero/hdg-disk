@@ -66,6 +66,8 @@ pub struct VolumesViewState {
     running: Option<String>,
     outcome: Option<Result<String, String>>,
     unlock: Option<UnlockPrompt>,
+    /// Volume à déverrouiller dès que l'état des disques est connu.
+    unlock_when_ready: Option<String>,
 }
 
 impl Default for VolumesViewState {
@@ -80,6 +82,7 @@ impl Default for VolumesViewState {
             running: None,
             outcome: None,
             unlock: None,
+            unlock_when_ready: None,
         }
     }
 }
@@ -90,11 +93,19 @@ impl VolumesViewState {
         self.storage.as_ref().map(|storage| storage.drives.len())
     }
 
+    /// Ouvre la saisie de la phrase secrète de ce volume au prochain état reçu.
+    pub fn unlock_when_ready(&mut self, volume: String) {
+        self.unlock_when_ready = Some(volume);
+    }
+
     /// Prend en compte les événements reçus. À appeler à chaque image, même hors de l'onglet.
     pub fn poll(&mut self) {
         while let Ok(event) = self.rx.try_recv() {
             match event {
                 Event::State(storage) => {
+                    if let Some(query) = self.unlock_when_ready.take() {
+                        self.ask_passphrase_of(&storage, &query);
+                    }
                     self.storage = Some(storage);
                     self.error = None;
                 }
@@ -108,6 +119,27 @@ impl VolumesViewState {
                 }
             }
         }
+    }
+
+    fn ask_passphrase_of(&mut self, storage: &StorageState, query: &str) {
+        match storage.find_volume(query) {
+            Ok(volume) if matches!(volume.content, VolumeContent::Encrypted { unlocked: None }) => {
+                self.ask_passphrase(volume.clone());
+            }
+            Ok(volume) => {
+                let name = volume.display_name();
+                self.outcome = Some(Err(format!("{name} n'est pas verrouillé")));
+            }
+            Err(err) => self.outcome = Some(Err(format!("{err:#}"))),
+        }
+    }
+
+    fn ask_passphrase(&mut self, volume: Volume) {
+        self.unlock = Some(UnlockPrompt {
+            volume,
+            passphrase: Zeroizing::default(),
+            focus: true,
+        });
     }
 
     fn start_watching(&mut self, ctx: &egui::Context) {
@@ -168,13 +200,7 @@ impl VolumesViewState {
     fn handle(&mut self, ctx: &egui::Context, request: Request) -> Option<PathBuf> {
         match request {
             Request::Scan(path) => return Some(path),
-            Request::AskPassphrase(volume) => {
-                self.unlock = Some(UnlockPrompt {
-                    volume,
-                    passphrase: Zeroizing::default(),
-                    focus: true,
-                });
-            }
+            Request::AskPassphrase(volume) => self.ask_passphrase(volume),
             Request::CancelUnlock => self.close_prompt(ctx),
             Request::Unlock(volume, passphrase) => {
                 self.close_prompt(ctx);
