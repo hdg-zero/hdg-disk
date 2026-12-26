@@ -17,7 +17,7 @@ Format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon 
 
 ### Modifié
 
-- Le paquet dépend de `xdg-utils`, qui ouvre un dossier avec le gestionnaire de fichiers du bureau.
+- Le paquet dépend de `xdg-utils`, qui ouvre un dossier avec le gestionnaire de fichiers du bureau, et de `wayland`, par lequel l'agent suit le verrouillage.
 
 ### Corrigé
 

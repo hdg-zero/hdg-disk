@@ -22,10 +22,17 @@ jobs:
     container: archlinux:base-devel
     timeout-minutes: 30
     steps:
-      - name: Installer les dépendances de construction
-        run: pacman -Syu --noconfirm --needed git rust polkit dbus systemd pacman-contrib udisks2 xdg-utils
+      - name: Installer les outils de construction
+        run: pacman -Syu --noconfirm --needed git rust
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Lues dans le PKGBUILD : une dépendance ajoutée au paquet l'est aussi ici.
+      - name: Installer les dépendances du paquet
+        shell: bash
+        run: |
+          source packaging/arch/PKGBUILD
+          pacman -S --noconfirm --needed "${depends[@]}"
 
       - name: Construire
         run: scripts/package.sh dist
