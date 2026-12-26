@@ -1174,11 +1174,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "hdg-disk-agent"
+version = "0.6.0"
+dependencies = [
+ "anyhow",
+ "futures-util",
+ "hdg-disk-core",
+ "hdg-disk-volumes",
+ "serde",
+ "tempfile",
+ "toml",
+ "tracing",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-scanner",
+ "wayland-server",
+ "zbus",
+]
+
+[[package]]
 name = "hdg-disk-cli"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "clap",
+ "hdg-disk-agent",
  "hdg-disk-core",
  "hdg-disk-helper",
  "hdg-disk-index",
@@ -1196,7 +1216,7 @@ dependencies = [
 
 [[package]]
 name = "hdg-disk-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "crossbeam-deque",
@@ -1212,7 +1232,7 @@ dependencies = [
 
 [[package]]
 name = "hdg-disk-gui"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "eframe",
@@ -1231,7 +1251,7 @@ dependencies = [
 
 [[package]]
 name = "hdg-disk-helper"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1251,7 +1271,7 @@ dependencies = [
 
 [[package]]
 name = "hdg-disk-index"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "hdg-disk-core",
@@ -1266,7 +1286,7 @@ dependencies = [
 
 [[package]]
 name = "hdg-disk-sources"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "hdg-disk-core",
@@ -1280,7 +1300,7 @@ dependencies = [
 
 [[package]]
 name = "hdg-disk-volumes"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -3364,6 +3384,19 @@ dependencies = [
  "proc-macro2",
  "quick-xml",
  "quote",
+]
+
+[[package]]
+name = "wayland-server"
+version = "0.31.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0dde9c29be0f723a573977de51ee455bf3dfa03652730a74f9dd3b337e374d75"
+dependencies = [
+ "bitflags 2.13.2",
+ "downcast-rs",
+ "rustix 1.1.6",
+ "wayland-backend",
+ "wayland-scanner",
 ]
 
 [[package]]

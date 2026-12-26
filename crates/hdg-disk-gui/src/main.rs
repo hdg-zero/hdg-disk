@@ -10,11 +10,13 @@ mod theme;
 mod views;
 mod widgets;
 
+use app::Start;
+
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!(
-            "hdg-disk-gui {} — Interface graphique de hdg-disk\n\nUsage: hdg-disk-gui [CHEMIN]\n\nOptions:\n  -h, --help     Affiche cette aide\n  -V, --version  Affiche la version",
+            "hdg-disk-gui {} — Interface graphique de hdg-disk\n\nUsage: hdg-disk-gui [CHEMIN]\n\nOptions:\n  --unlock <VOLUME>  Ouvre l'onglet Volumes et demande la phrase secrète de ce volume\n  -h, --help         Affiche cette aide\n  -V, --version      Affiche la version",
             env!("CARGO_PKG_VERSION")
         );
         return Ok(());
@@ -31,7 +33,14 @@ fn main() -> eframe::Result<()> {
         )
         .init();
 
-    let initial_path = args.get(1).map(std::path::PathBuf::from);
+    let start = match (args.get(1).map(String::as_str), args.get(2)) {
+        (Some("--unlock"), Some(volume)) => Start::Unlock(volume.clone()),
+        (Some("--unlock"), None) => {
+            eprintln!("Erreur : --unlock attend un volume");
+            std::process::exit(2);
+        }
+        (path, _) => Start::Scan(path.map(Into::into)),
+    };
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("hdg-disk")
@@ -44,6 +53,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "hdg-disk",
         native_options,
-        Box::new(move |cc| Ok(Box::new(app::DiskApp::new(cc, initial_path)))),
+        Box::new(move |cc| Ok(Box::new(app::DiskApp::new(cc, start)))),
     )
 }

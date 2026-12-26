@@ -81,6 +81,7 @@ const CLEANUPS = [
 // x, y, largeur ; la hauteur est constante.
 const NODES = {
   cli: { x: 60, y: 46, w: 190, label: "hdg-disk", sub: "ligne de commande", right: "Utilisateur", text: "Toutes les fonctions en terminal, avec une sortie JSON pour les scripts.", src: "hdg-disk-cli" },
+  agent: { x: 283, y: 46, w: 154, label: "agent", sub: "montage automatique", right: "Utilisateur", text: "Monte les disques amovibles dès leur branchement et en prévient par une notification. Lancé par hdg-disk agent, il ne monte rien tant que la session est verrouillée.", src: "hdg-disk-agent" },
   gui: { x: 470, y: 46, w: 190, label: "hdg-disk-gui", sub: "interface egui", right: "Utilisateur", text: "Les vues, la treemap et la confirmation des nettoyages. Aucune consommation de CPU au repos.", src: "hdg-disk-gui" },
   core: { x: 34, y: 186, w: 155, label: "core", sub: "scanner et arbre", right: "Utilisateur", text: "Parcourt le disque en parallèle avec statx et range le résultat dans un arbre compact.", src: "hdg-disk-core" },
   sources: { x: 200, y: 186, w: 155, label: "sources", sub: "attribution, nettoyage", right: "Utilisateur", text: "Lit la base pacman, lance les détecteurs, attribue les octets et prépare les nettoyages.", src: "hdg-disk-sources" },
@@ -94,6 +95,7 @@ const NODES = {
 
 const LINKS = [
   ["cli", "core"], ["cli", "sources"], ["cli", "index"], ["cli", "volumes"],
+  ["cli", "agent"], ["agent", "volumes"],
   ["gui", "core"], ["gui", "sources"], ["gui", "index"], ["gui", "volumes"],
   ["cli", "helper"], ["gui", "helper"], ["fanotify", "helper"], ["helper", "polkit"], ["polkit", "udisks"], ["volumes", "udisks"],
 ];
@@ -112,6 +114,8 @@ const COMMANDS = [
   ["hdg-disk mount PHOTOS", "Monter un volume par son nom"],
   ["hdg-disk unlock /dev/sdb2", "Déverrouiller un volume chiffré et le monter"],
   ["hdg-disk eject /dev/sdb", "Retirer un disque USB sans risque"],
+  ["hdg-disk agent", "Monter les disques amovibles dès leur branchement"],
+  ["systemctl --user enable --now hdg-disk-agent.service", "Activer le montage automatique"],
   ["hdg-disk health --refresh", "Relire la santé SMART des disques"],
   ["hdg-disk clean --list", "Lister les nettoyages possibles"],
   ["hdg-disk clean journal_vacuum", "Simuler le nettoyage du journal systemd"],

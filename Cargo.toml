@@ -6,12 +6,13 @@ members = [
     "crates/hdg-disk-index",
     "crates/hdg-disk-helper",
     "crates/hdg-disk-volumes",
+    "crates/hdg-disk-agent",
     "crates/hdg-disk-cli",
     "crates/hdg-disk-gui",
 ]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"
@@ -38,6 +39,10 @@ tokio = { version = "1.54", features = ["full"] }
 toml = "1.2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+wayland-backend = "0.3"
+wayland-client = "0.31"
+wayland-scanner = "0.31"
+wayland-server = "0.31"
 zbus = "6.6"
 zeroize = "1.8"
 zstd = "0.14"

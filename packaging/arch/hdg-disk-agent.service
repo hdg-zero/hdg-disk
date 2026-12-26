@@ -1,0 +1,17 @@
+[Unit]
+Description=Montage automatique des disques amovibles de la session
+Documentation=https://github.com/hdg-zero/hdg-disk
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/hdg-disk agent
+Restart=on-failure
+RestartSec=2
+# Ne pas fermer avec l'agent le gestionnaire de fichiers ou l'interface ouverts depuis une notification.
+# Pour la même raison, aucun durcissement : ces programmes en hériteraient.
+KillMode=process
+
+[Install]
+WantedBy=graphical-session.target

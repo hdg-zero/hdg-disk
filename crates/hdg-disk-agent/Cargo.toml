@@ -1,0 +1,25 @@
+[package]
+name = "hdg-disk-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Agent de session : montage automatique et notifications des disques amovibles"
+
+[dependencies]
+anyhow.workspace = true
+futures-util.workspace = true
+hdg-disk-core = { path = "../hdg-disk-core" }
+hdg-disk-volumes = { path = "../hdg-disk-volumes" }
+serde.workspace = true
+toml.workspace = true
+tracing.workspace = true
+wayland-backend.workspace = true
+wayland-client.workspace = true
+wayland-scanner.workspace = true
+zbus.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+wayland-server.workspace = true

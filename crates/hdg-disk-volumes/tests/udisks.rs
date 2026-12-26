@@ -1,5 +1,6 @@
 //! Client contre le faux service, sur une connexion directe : ni bus ni disque requis.
 
+#[allow(dead_code)]
 mod support;
 
 use std::ops::ControlFlow;
@@ -8,7 +9,9 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use hdg_disk_volumes::{Client, DriveKind, HealthStatus, StorageState, VolumeContent, watch};
+use hdg_disk_volumes::{
+    Client, Detail, DriveKind, HealthStatus, StorageState, VolumeContent, watch,
+};
 use zbus::connection::Builder;
 use zeroize::Zeroizing;
 
@@ -129,6 +132,16 @@ fn mount_then_unmount() {
 }
 
 #[test]
+fn unattended_mount_yields_to_another_program() {
+    let fixture = Fixture::new();
+    let photos = fixture.state().find_volume("PHOTOS").unwrap().clone();
+    let path = fixture.client.mount_unattended(&photos).unwrap();
+    assert_eq!(path, Some(fixture.mounts.path().join("PHOTOS")));
+    // L'état connu date d'avant le montage.
+    assert_eq!(fixture.client.mount_unattended(&photos).unwrap(), None);
+}
+
+#[test]
 fn system_volumes_cannot_be_released() {
     let fixture = Fixture::new();
     let state = fixture.state();
@@ -216,8 +229,8 @@ fn watch_reports_each_change_once_settled() {
 
     std::thread::scope(|scope| {
         scope.spawn(|| {
-            watch(&fixture.client, |state| {
-                let state = state.unwrap();
+            watch(&fixture.client, Detail::Full, |update| {
+                let state = update.unwrap().state;
                 let mounted = !state
                     .find_volume("PHOTOS")
                     .unwrap()

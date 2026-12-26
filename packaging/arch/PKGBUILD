@@ -1,12 +1,12 @@
 # Maintainer: hdg-zero
 pkgname=hdg-disk
-pkgver=0.5.0
+pkgver=0.6.0
 pkgrel=1
 pkgdesc="Gestionnaire de stockage pour Arch Linux : analyse, nettoyage, volumes et santé des disques"
 arch=('x86_64')
 url="https://github.com/hdg-zero/hdg-disk"
 license=('MIT' 'Apache-2.0')
-depends=('polkit' 'dbus' 'systemd' 'pacman-contrib' 'udisks2')
+depends=('polkit' 'dbus' 'systemd' 'pacman-contrib' 'udisks2' 'xdg-utils')
 makedepends=('cargo')
 options=('!debug' '!lto')
 optdepends=(
@@ -53,6 +53,8 @@ package() {
         "$pkgdir/usr/share/libalpm/hooks/90-hdg-disk-pacman.hook"
     install -Dm644 packaging/arch/hdg-disk-helper.service \
         "$pkgdir/usr/lib/systemd/system/hdg-disk-helper.service"
+    install -Dm644 packaging/arch/hdg-disk-agent.service \
+        "$pkgdir/usr/lib/systemd/user/hdg-disk-agent.service"
     install -Dm644 packaging/arch/io.github.hdg_zero.Disk.conf \
         "$pkgdir/usr/share/dbus-1/system.d/io.github.hdg_zero.Disk.conf"
     install -Dm644 packaging/arch/io.github.hdg_zero.Disk.service \
