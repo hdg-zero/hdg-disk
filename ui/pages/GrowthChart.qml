@@ -10,6 +10,7 @@ ColumnLayout {
     id: root
 
     property var chart: null
+    property real plotHeight: 180
     readonly property var dates: chart?.dates ?? []
     // Rang du scan désigné.
     property int marked: -1
@@ -35,7 +36,7 @@ ColumnLayout {
         readonly property real plotHeight: height - 20
 
         Layout.fillWidth: true
-        implicitHeight: 180
+        implicitHeight: root.plotHeight
         activeFocusOnTab: true
         Accessible.role: Accessible.Chart
         Accessible.name: qsTr("Évolution des principaux propriétaires")

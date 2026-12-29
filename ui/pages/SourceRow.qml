@@ -67,7 +67,8 @@ ColumnLayout {
             }
             Gauge {
                 visible: !root.compact
-                implicitWidth: 90
+                // La jauge prend la place que le nom laisse : elle relie les deux bouts d'une ligne large.
+                implicitWidth: Math.max(60, root.width * 0.55 - 300)
                 ratio: root.source.ratio
             }
             UiText {

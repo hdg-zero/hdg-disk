@@ -200,6 +200,7 @@ Le paquet entraîne en contrepartie `quickshell` (6 Mo), `qt6-declarative` (136 
 - Une seule action principale par écran. Les actions répétées sur chaque ligne sont de simples textes.
 - Une explication s'affiche là où elle sert : dans la ligne dépliée ou au survol.
 - Tout tient en 360 × 400 et s'atteint au clavier.
+- Le contenu occupe toute la largeur. Les tailles fixes sont des minimums : au-delà, la jauge grandit et relie le nom à ses valeurs.
 
 Les couleurs viennent de la variante opaque de « Verre noir » (hdg-hyprland).
 

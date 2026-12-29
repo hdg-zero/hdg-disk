@@ -272,6 +272,7 @@ FocusScope {
                         }
                         Gauge {
                             visible: row.width > 340
+                            implicitWidth: Math.max(60, row.width * 0.5 - 150)
                             ratio: row.entry?.ratio ?? 0
                         }
                         UiText {

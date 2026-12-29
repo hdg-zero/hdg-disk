@@ -19,6 +19,8 @@ MOUSE = ROOT / "target/ui/souris"
 ERRORS = re.compile(r"ERROR|TypeError|ReferenceError|Unable to assign|Binding loop|Cannot|is not a type|recursive")
 # Le balisage et les sauts de ligne sont permis dans un nom de fichier.
 STRANGE = "<b>notes<br>\n.txt"
+# Écran simulé, celui d'une fenêtre en plein écran.
+SCREEN = (1920, 1168)
 MIB = 1 << 20
 
 
@@ -124,7 +126,7 @@ class Desk:
     def _compositor(self):
         config = self.folder / "sway.conf"
         config.write_text(
-            "output HEADLESS-1 resolution 1300x900\ndefault_border none\nfocus_follows_mouse no\n"
+            f"output HEADLESS-1 resolution {SCREEN[0]}x{SCREEN[1]}\ndefault_border none\nfocus_follows_mouse no\n"
             f'for_window [app_id="hdg-disk"] floating enable, resize set {self.size[0]} {self.size[1]}, move position 0 0\n'
         )
         # Le paquet donne à sway une capacité que les conteneurs refusent ; une copie ne l'a pas.
@@ -136,7 +138,7 @@ class Desk:
         # Clavier et souris restent branchés : leur départ retirerait le focus à la fenêtre.
         self.start("clavier", ["wtype", "-s", "600000"])
         self.pointer = self.start(
-            "souris", [MOUSE, "1300", "900"], text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE
+            "souris", [MOUSE, *map(str, SCREEN)], text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE
         )
         assert self.pointer.stdout.readline() == "prête\n"
 
@@ -248,6 +250,21 @@ class Desk:
         CAPTURES.mkdir(parents=True, exist_ok=True)
         width, height = self.size
         self.tool("grim", "-g", f"0,0 {width}x{height}", str(CAPTURES / f"{name}.png"))
+
+    def reach(self, top):
+        """Abscisse du dernier point dessiné sous `top`, sans la barre de défilement."""
+        time.sleep(0.4)
+        width, height = self.size
+        image = self.folder / "vue.ppm"
+        self.tool("grim", "-t", "ppm", "-g", f"0,{top} {width - 14}x{height - top}", str(image))
+        # En-tête PPM : format, dimensions, maximum, puis trois octets par point.
+        pixels = image.read_bytes().split(b"\n", 3)[3]
+        line = 3 * (width - 14)
+        empty = pixels[-3:]
+        for x in range(width - 15, -1, -1):
+            if any(pixels[at:at + 3] != empty for at in range(3 * x, len(pixels), line)):
+                return x
+        return 0
 
     # --- Contrôles -----------------------------------------------------------------------------
 

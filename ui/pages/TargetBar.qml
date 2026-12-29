@@ -32,7 +32,7 @@ ColumnLayout {
 
         InputField {
             id: field
-            Layout.maximumWidth: root.compact ? Number.POSITIVE_INFINITY : 420
+            Layout.maximumWidth: root.compact ? Number.POSITIVE_INFINITY : Math.max(420, root.width * 0.45)
             placeholderText: qsTr("Dossier à analyser")
             Keys.onReturnPressed: root.scan()
             Keys.onEnterPressed: root.scan()
