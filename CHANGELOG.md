@@ -2,6 +2,31 @@
 
 Format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon [SemVer](https://semver.org/lang/fr/).
 
+## [0.7.0] - 2026-12-29
+
+### Ajouté
+
+- `hdg-disk ui` ouvre la fenêtre et `hdg-disk ui --toggle` l'ouvre ou la ferme, pour un raccourci clavier. Les deux acceptent un dossier ou `--unlock <volume>`.
+- La fenêtre s'utilise entièrement au clavier : `1` à `6` pour les vues, flèches, Entrée, Espace pour marquer, Suppr pour nettoyer, `F5`, `Ctrl+L`, `/`, `J` et Échap.
+- La fenêtre tient dans une tuile étroite, dès 360 × 400. La treemap et la liste y alternent avec `C`.
+- Essais de la fenêtre dans un compositeur sans écran (`scripts/essais.sh`), avec les disques simulés, et leur flux de CI.
+
+### Modifié
+
+- L'interface egui est remplacée par une fenêtre Qt Quick, affichée par Quickshell comme dans hdg-audio et hdg-nm. Les vues, les réglages, l'index et l'historique ne changent pas.
+- La fenêtre affiche, `hdg-disk-gui` décide. L'arbre du scan reste dans ce programme, qui n'envoie que ce qui est visible.
+- Une seule fenêtre à la fois : `hdg-disk-gui <dossier>` et `hdg-disk-gui --unlock <volume>` s'adressent à celle qui est ouverte.
+- Le dessin se fait sans carte graphique par défaut, ce qui réduit la mémoire et le temps d'ouverture. `QT_QUICK_BACKEND=rhi` la rétablit.
+- Une option inconnue de `hdg-disk-gui` est refusée, avec le code de sortie 2.
+- Fermer la fenêtre pendant un nettoyage attend sa fin.
+- Le paquet dépend de `quickshell`, `qt6-declarative`, `inter-font` et `ttf-jetbrains-mono-nerd`.
+
+### Sécurité
+
+- `zbus` passe à 6.9 (RUSTSEC-2026-0724) : un message D-Bus à l'en-tête inconnu pouvait couper le helper, l'agent ou la fenêtre du bus.
+- La fenêtre ne peut demander qu'une liste fermée d'actions, sur ce qui lui a été montré. Elle n'envoie ni commande ni chemin à nettoyer.
+- La phrase secrète d'un volume part vers `hdg-disk-gui` à chaque frappe : la fenêtre n'en connaît que la longueur. Un processus séparé la transmet à UDisks2 puis s'arrête, et la mémoire de `hdg-disk-gui` ne peut être ni lue par un autre programme de l'utilisateur ni écrite dans un vidage.
+
 ## [0.6.0] - 2026-12-25
 
 ### Ajouté

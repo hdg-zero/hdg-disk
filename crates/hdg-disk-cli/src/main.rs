@@ -4,8 +4,9 @@
 mod output;
 mod volumes;
 
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
@@ -45,6 +46,20 @@ enum BackendArg {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
+    /// Ouvre la fenêtre, ou montre celle qui est ouverte
+    Ui {
+        /// Dossier à analyser, par défaut le dossier personnel
+        path: Option<PathBuf>,
+
+        /// Ferme la fenêtre si elle est ouverte, l'ouvre sinon
+        #[arg(long)]
+        toggle: bool,
+
+        /// Ouvre la vue Volumes et demande la phrase secrète de ce volume
+        #[arg(long, value_name = "VOLUME", conflicts_with = "path")]
+        unlock: Option<String>,
+    },
+
     /// Scanne un répertoire ou système de fichiers
     Scan {
         /// Chemin racine à analyser
@@ -280,6 +295,24 @@ fn resolve_excludes(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
         .collect()
 }
 
+/// La fenêtre est un autre programme : celui-ci ne dépend ni de Qt ni de Quickshell.
+fn ui(path: Option<PathBuf>, toggle: bool, unlock: Option<String>) -> Result<()> {
+    let program = hdg_disk_agent::gui_program();
+    let mut command = Command::new(&program);
+    if toggle {
+        command.arg("--toggle");
+    }
+    if let Some(volume) = unlock {
+        command.arg("--unlock").arg(volume);
+    }
+    if let Some(path) = path {
+        command.arg("--").arg(path);
+    }
+    // Ne revient qu'en cas d'échec.
+    let error = command.exec();
+    Err(error).with_context(|| format!("{} ne démarre pas", program.display()))
+}
+
 fn agent() -> Result<()> {
     let settings = Settings::load(&Settings::path())?;
     let environment = Environment::of_session(&settings)?;
@@ -317,6 +350,11 @@ fn run() -> Result<()> {
     let idx_paths = IndexPaths::default_user();
 
     match cli.command {
+        Commands::Ui {
+            path,
+            toggle,
+            unlock,
+        } => ui(path, toggle, unlock)?,
         Commands::Scan {
             path,
             one_file_system,

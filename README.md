@@ -60,7 +60,7 @@ sudo pacman -U hdg-disk-*-x86_64.pkg.tar.zst
 ```
 
 Le paquet installe automatiquement :
-- `hdg-disk` (`/usr/bin/hdg-disk`) et `hdg-disk-gui` (`/usr/bin/hdg-disk-gui`) + entrée bureau `.desktop`
+- `hdg-disk` (`/usr/bin/hdg-disk`) et `hdg-disk-gui` (`/usr/bin/hdg-disk-gui`), la fenêtre (`/usr/share/hdg-disk/ui`) et l'entrée de menu
 - `hdg-disk-helper` (`/usr/lib/hdg-disk/hdg-disk-helper`) + conf D-Bus (groupe `wheel`) & politique Polkit (`auth_admin_keep`)
 - L'unité systemd unique `hdg-disk-helper.service` et `/etc/hdg-disk/helper.conf` (fanotify désactivé par défaut)
 - L'unité utilisateur `hdg-disk-agent.service` (montage automatique), non activée
@@ -69,6 +69,8 @@ Le paquet installe automatiquement :
 ### 2. Archive portable (`.tar.gz`)
 
 Pour une installation sans `pacman`, sur Arch ou une distribution aux bibliothèques aussi récentes.
+
+La fenêtre demande Quickshell 0.3 ou plus récent, `qt6-declarative`, Inter et JetBrains Mono Nerd Font ; la ligne de commande, rien de plus.
 
 Téléchargez `hdg-disk-*-x86_64-linux.tar.gz`, extrayez et lancez le script d'installation inclus :
 
@@ -89,6 +91,7 @@ sudo ./install.sh --system
 git clone https://github.com/hdg-zero/hdg-disk.git
 cd hdg-disk
 cargo build --release --locked --workspace
+HDG_DISK_UI=$PWD/ui target/release/hdg-disk ui   # Sans installer
 ```
 
 ---
@@ -132,7 +135,8 @@ Seul le binaire restreint `hdg-disk-helper` peut s'exécuter en `root` (à la de
 flowchart LR
     subgraph User["Espace utilisateur (sans root)"]
         CLI["hdg-disk (CLI)"]
-        GUI["hdg-disk-gui (egui)"]
+        GUI["hdg-disk-gui\npont de la fenêtre"]
+        UI["Fenêtre Qt Quick\nQuickshell"]
         CORE["hdg-disk-core\nstatx • arbre arène • ncdu"]
         SRC["hdg-disk-sources\npacman • 15 détecteurs • cleanup"]
         IDX["hdg-disk-index\nzstd • redb"]
@@ -140,6 +144,7 @@ flowchart LR
         AGENT["hdg-disk-agent\nmontage automatique"]
         CLI --> CORE & SRC & IDX & VOL
         CLI --> AGENT --> VOL
+        UI <-- "JSON, entrée et sortie standard" --> GUI
         GUI --> CORE & SRC & IDX & VOL
     end
 
@@ -168,6 +173,10 @@ flowchart LR
 ## 💻 Utilisation CLI
 
 ```bash
+# Ouvrir la fenêtre ; --toggle la ferme si elle est ouverte
+hdg-disk ui
+hdg-disk ui --toggle
+
 # Scanner un dossier ou / (équivalent -x activé par défaut)
 hdg-disk scan /
 hdg-disk scan / --save                 # Sauvegarde l'instantané zstd + l'historique redb
@@ -213,15 +222,16 @@ hdg-disk clean move_to_trash --path ~/.cache/exemple --execute
 ## 🖥️ Interface graphique (`hdg-disk-gui`)
 
 ```bash
-hdg-disk-gui [CHEMIN]
-hdg-disk-gui --unlock /dev/sdb2        # Ouvre l'onglet Volumes sur la saisie de la phrase secrète
+hdg-disk ui [CHEMIN]                   # Ou hdg-disk-gui [CHEMIN]
+hdg-disk ui --toggle                   # Ouvre ou ferme : à lier à un raccourci clavier
+hdg-disk ui --unlock /dev/sdb2         # Ouvre la vue Volumes sur la saisie de la phrase secrète
 ```
 
 <div align="center">
 <img src="docs/images/sources.png" alt="Onglet Sources : répartition par catégorie, puis une ligne par source avec sa taille et son nettoyage" width="900" />
 </div>
 
-L'interface reprend les couleurs « Verre noir » de [hdg-hyprland](https://github.com/hdg-zero/hdg-hyprland) : fond noir pur, accent bleu-gris. Elle n'a ni cadre ni séparateur : les espaces et la taille du texte suffisent à la structurer. Elle utilise `inter-font` et `ttf-jetbrains-mono-nerd` si ces paquets sont installés, sinon les polices intégrées.
+La fenêtre est écrite en Qt Quick et affichée par [Quickshell](https://quickshell.org), comme celles de [hdg-audio](https://github.com/hdg-zero/hdg-audio) et [hdg-nm](https://github.com/hdg-zero/hdg-nm). Elle reprend les couleurs « Verre noir » de [hdg-hyprland](https://github.com/hdg-zero/hdg-hyprland). Une seule fenêtre existe à la fois : un nouveau lancement s'adresse à elle. Fermée, elle ne laisse aucun processus.
 
 | Onglet | Rôle |
 | :--- | :--- |
@@ -231,6 +241,30 @@ L'interface reprend les couleurs « Verre noir » de [hdg-hyprland](https://gith
 | **Croissance** | Comparaison de deux scans, par programme et par dossier, et courbe des principaux propriétaires. |
 | **En direct** | Débits par application et par processus (relevés seulement quand l'onglet est ouvert : **0 % CPU au repos**), flux `fanotify` et fichiers fantômes. |
 | **Volumes** | Pour chaque disque : santé, occupation, montage, déverrouillage, éjection et analyse d'un volume en un clic. |
+
+---
+
+### Au clavier
+
+| Touches | Effet |
+| :--- | :--- |
+| `1` à `6` | Changer de vue |
+| `F5` ou `Ctrl+R` | Scanner |
+| `Ctrl+L` | Saisir un dossier |
+| `/` ou `Ctrl+F` | Filtrer |
+| `↑` `↓` `Entrée` | Choisir, déplier ou ouvrir |
+| `→` et `←` ou `Retour arrière` | Entrer dans un dossier, remonter |
+| `Espace` | Marquer un élément |
+| `Suppr` | Préparer le nettoyage ; rien n'est supprimé avant la confirmation |
+| `C` | Passer de la liste à la treemap dans une fenêtre étroite |
+| `J` | Journal |
+| `Échap` | Refermer ce qui est ouvert, puis la fenêtre |
+
+<div align="center">
+<img src="docs/images/etroite.png" alt="Fenêtre étroite : la treemap occupe toute la largeur" width="300" />
+</div>
+
+La fenêtre est dessinée sans carte graphique, ce qui suffit et occupe moins de mémoire. `QT_QUICK_BACKEND=rhi hdg-disk ui` utilise la carte graphique.
 
 ---
 
@@ -244,7 +278,7 @@ L'interface reprend les couleurs « Verre noir » de [hdg-hyprland](https://gith
 - **Temps réel** : un disque branché ou retiré apparaît sans actualisation, et rien n'est interrogé périodiquement.
 - **Système protégé** : ni démontage, ni verrouillage, ni éjection pour ce qui porte `/`, `/boot`, `/home` ou l'échange actif.
 - **Volume occupé** : le message nomme les programmes qui le retiennent. Rien n'est démonté de force.
-- **Phrase secrète** : jamais acceptée en argument de commande, et effacée de la mémoire de hdg-disk après usage.
+- **Phrase secrète** : jamais acceptée en argument de commande, et effacée de la mémoire de hdg-disk après usage. La fenêtre n'en garde que la longueur.
 - **Santé** : la dernière mesure connue est affichée sans réveiller le disque. « Relire la santé » ou `--refresh` en demande une nouvelle.
 
 Partitionnement et formatage ne sont pas proposés.
@@ -319,7 +353,9 @@ sudo systemctl restart hdg-disk-helper.service
 - `crates/hdg-disk-agent` : agent de montage automatique et ses notifications.
 - `crates/hdg-disk-helper` : service D-Bus `zbus`, Polkit et démon `fanotify`.
 - `crates/hdg-disk-cli` : binaire CLI `hdg-disk`.
-- `crates/hdg-disk-gui` : binaire GUI `hdg-disk-gui`.
+- `crates/hdg-disk-gui` : binaire `hdg-disk-gui`, qui ouvre la fenêtre et lui sert de pont.
+- `ui/` : la fenêtre, en QML.
+- `tests/ui/` : essais de la fenêtre, sans écran, lancés par `scripts/essais.sh`.
 - `packaging/arch/` : `PKGBUILD`, hook libalpm, unités systemd, D-Bus, Polkit, `.desktop`.
 - `scripts/bench.sh` : compare `./scripts/bench.sh /usr` avec `du -xs --block-size=1` (écart vérifié : `0.000 %`) et lance `hyperfine` vs `dua` / `gdu`.
 - `scripts/package.sh` : construit le paquet Arch et l'archive portable, comme la release.

@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false
-description = "Interface graphique egui/eframe de hdg-disk"
+description = "Fenêtre de hdg-disk : lancement de Quickshell et pont vers le code Rust"
 
 [[bin]]
 name = "hdg-disk-gui"
@@ -19,8 +19,9 @@ hdg-disk-index = { path = "../hdg-disk-index" }
 hdg-disk-sources = { path = "../hdg-disk-sources" }
 hdg-disk-volumes = { path = "../hdg-disk-volumes" }
 jiff.workspace = true
-eframe.workspace = true
-egui.workspace = true
+rustix = { workspace = true, features = ["process"] }
+serde.workspace = true
+serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 zeroize.workspace = true

@@ -1,6 +1,6 @@
 # Architecture de hdg-disk
 
-**hdg-disk** est un gestionnaire de stockage natif en Rust conçu pour Arch Linux, qui combine un parcours disque parallèle (`getdents64` + `statx`), une attribution par programme en 5 couches, un index persistant (`zstd` + `redb`), la gestion des volumes par UDisks2, une interface `egui`/`eframe` réactive et un helper privilégié isolé via D-Bus et Polkit.
+**hdg-disk** est un gestionnaire de stockage natif en Rust conçu pour Arch Linux, qui combine un parcours disque parallèle (`getdents64` + `statx`), une attribution par programme en 5 couches, un index persistant (`zstd` + `redb`), la gestion des volumes par UDisks2, une fenêtre Qt Quick affichée par Quickshell et un helper privilégié isolé via D-Bus et Polkit.
 
 ## Vue d'ensemble et frontière de privilèges
 
@@ -8,7 +8,9 @@
 flowchart LR
     subgraph User["Espace utilisateur (sans privilèges root)"]
         CLI["hdg-disk-cli (hdg-disk)"]
-        GUI["hdg-disk-gui (eframe/egui)"]
+        GUI["hdg-disk-gui (pont)"]
+        UI["ui/ (fenêtre Quickshell)"]
+        UI <-- "JSON par lignes" --> GUI
         CORE["hdg-disk-core (scanner statx, arbre arène)"]
         SRC["hdg-disk-sources (pacman, 15 détecteurs, 5 couches, cleanup)"]
         IDX["hdg-disk-index (snapshots zstd, historique redb)"]
@@ -58,8 +60,8 @@ Dans ce projet, seul `hdg-disk-helper` tourne avec privilèges root (activable �
 | `hdg-disk-volumes` | Client UDisks2 : disques, volumes, montage, LUKS, éjection, santé SMART et NVMe, surveillance par signaux | Utilisateur |
 | `hdg-disk-agent` | Agent de session : décision, notifications, verrouillage, réglages. Bibliothèque appelée par `hdg-disk agent` | Utilisateur |
 | `hdg-disk-helper` | Service D-Bus `zbus` (`io.github.hdg_zero.Disk`) protégé par Polkit avec liste blanche fermée d'actions + démon `fanotify` optionnel | Root restreint |
-| `hdg-disk-cli` | Binaire `hdg-disk` (`scan`, `sources`, `programs`, `growth`, `live`, `clean`, `open-deleted`, `volumes`, `mount`, `unmount`, `unlock`, `lock`, `eject`, `agent`, `health`, `refresh-pacman-index`) | Utilisateur |
-| `hdg-disk-gui` | Binaire `hdg-disk-gui` (`egui`/`eframe`, 0 % CPU au repos, 6 vues + treemap squarified + modale de confirmation + journal) | Utilisateur |
+| `hdg-disk-cli` | Binaire `hdg-disk` (`ui`, `scan`, `sources`, `programs`, `growth`, `live`, `clean`, `open-deleted`, `volumes`, `mount`, `unmount`, `unlock`, `lock`, `eject`, `agent`, `health`, `refresh-pacman-index`) | Utilisateur |
+| `hdg-disk-gui` | Binaire `hdg-disk-gui` : ouvre la fenêtre de `ui/`, garde l'état des six vues et exécute ce qui est confirmé | Utilisateur |
 
 ## Modèle mémoire de l'arbre (`ScanTree`)
 
@@ -112,29 +114,98 @@ Le module `hdg-disk-sources::cleanup` est découpé par responsabilité :
 - Orphelins calculés comme `pacman -Qdtq` : installés comme dépendance et requis par aucun paquet, `optdepends` et `provides` compris.
 - Un nom de fichier ou une étiquette de volume peut contenir des séquences d'échappement : la CLI écrit par `out!` et `err!`, qui les neutralisent (`hdg_disk_core::printable`).
 
-## Interface graphique (`hdg-disk-gui`)
+## Fenêtre (`ui/` et `hdg-disk-gui`)
 
-| Fichier | Rôle |
+La fenêtre affiche, le programme Rust décide. `hdg-disk-gui` lance Quickshell sur `ui/`, et la fenêtre lance à son tour `hdg-disk-gui --bridge`, le pont. Ils se parlent par l'entrée et la sortie standard et s'arrêtent ensemble : aucun service ne reste.
+
+```mermaid
+flowchart LR
+    CMD["hdg-disk ui\nhdg-disk-gui"] -- "lance, ou s'adresse à la fenêtre ouverte (IPC)" --> UI["Quickshell\nui/shell.qml"]
+    UI -- "demandes : une ligne JSON" --> BRIDGE["hdg-disk-gui --bridge\narbre, vues, nettoyage"]
+    BRIDGE -- "état de la vue affichée" --> UI
+    BRIDGE -- "phrase secrète, par un tube" --> WORKER["--unlock-worker\nle temps d'un déverrouillage"]
+    WORKER --> UDISKS["UDisks2"]
+```
+
+| Fichier de `crates/hdg-disk-gui/src` | Rôle |
 | --- | --- |
-| `app.rs` | État, scan et cadre de la fenêtre |
-| `views/` | Une vue par onglet. Une vue affiche et renvoie les demandes ; `app.rs` les exécute |
-| `background.rs` | Travail hors du thread d'interface. Un arrêt inattendu est signalé, jamais attendu sans fin |
-| `cleanup_modal.rs` | Simule, confirme et exécute un lot de demandes, et garde affichées celles qui ont échoué |
+| `main.rs`, `launch.rs` | Arguments ; ouverture, ou message à la fenêtre déjà ouverte |
+| `bridge.rs`, `protocol.rs` | Boucle du pont ; liste fermée des demandes |
+| `session/` | État du cadre et un fichier par vue |
+| `session/cleanup.rs` | Simulation, confirmation et exécution d'un lot ; garde affichées les demandes qui ont échoué |
+| `secret.rs`, `unlock.rs` | Phrase secrète et processus qui l'utilise |
+| `treemap.rs` | Placement des rectangles |
 | `marks.rs` | Éléments marqués, par chemin : un `NodeId` ne vaut que pour un scan |
-| `theme.rs`, `widgets.rs`, `icons.rs`, `fonts.rs` | Couleurs, composants, icônes vectorielles et polices |
+| `text.rs` | Mise en forme et nettoyage des textes affichés |
 
-Règles visuelles :
+| Dossier de `ui` | Rôle |
+| --- | --- |
+| `shell.qml` | Fenêtre, raccourcis, commandes `launch` et `toggle` |
+| `services/Bridge.qml` | Lien avec le pont |
+| `pages/`, `components/`, `theme/` | Vues, composants partagés, couleurs et tailles |
+
+### Échanges
+
+- L'état est découpé en sujets (`frame`, `sources`, `tree`, `map`…). Seuls ceux de la vue affichée sont préparés, et un sujet n'est envoyé que s'il a changé.
+- Une longue liste n'envoie que ses lignes visibles : un dossier de 600 000 fichiers coûte 7 Kio par défilement.
+- Une demande qui désigne une ligne porte le numéro du scan. Après un autre scan, elle est ignorée.
+- Un nettoyage part d'une source ou d'éléments marqués, jamais d'un chemin ni d'une commande. Le pont simule, numérote la simulation, et n'exécute que celle qui est affichée. Un champ inconnu fait refuser la demande.
+- Tous les textes passent par `UiText`, en `Text.PlainText`. Les caractères de contrôle d'un nom sont remplacés avant l'envoi.
+- Fermer la fenêtre pendant une suppression la cache, puis attend la fin.
+
+### Phrase secrète
+
+QML ne sait pas effacer une chaîne, ni empêcher Qt d'en garder des copies : après l'envoi d'un champ de texte ordinaire, sept copies entières restaient lisibles dans la mémoire de Quickshell. La fenêtre ne reçoit donc jamais la phrase entière.
+
+- Chaque frappe part vers le pont, puis le champ est vidé. La fenêtre affiche autant de points que le pont annonce de caractères.
+- Le pont garde la phrase dans un tampon `Zeroizing` et l'écrit dans un tube vers `--unlock-worker`. Les copies faites par la bibliothèque D-Bus disparaissent avec ce processus.
+- Le pont et ce processus sont marqués non vidables (`PR_SET_DUMPABLE`) : ni vidage mémoire, ni lecture par un autre programme du même utilisateur.
+- Elle n'est ni dans les arguments, ni dans l'environnement, ni dans les journaux. Une ligne illisible est signalée sans son contenu.
+
+Limites : un caractère isolé peut rester dans la mémoire de Quickshell, sans son rang dans la phrase, et une phrase collée y passe entière. Le compositeur voit toutes les frappes, comme pour toute application.
+
+### Rendu
+
+La treemap est peinte dans un seul `Canvas`, en mémoire (`Canvas.Image`). 5 000 rectangles demandent 20 ms ; autant d'éléments QML demandaient de 450 ms à 1,7 s. Aucun effet ne dépend d'un shader, et `hdg-disk-gui` choisit `QT_QUICK_BACKEND=software` si la variable est absente. `rhi` rétablit la carte graphique.
+
+Les relevés « En direct » se font toutes les 1,5 s, quand cette vue est affichée et que le compositeur montre la fenêtre. Un refus de Polkit arrête le flux fanotify au lieu de redemander l'autorisation.
+
+### Mesures
+
+Même dossier personnel de 3,7 Gio, fenêtre 1280 × 800, sway sans écran, Ubuntu 26.04, Qt 6.10.2, Quickshell 0.3.2, sans carte graphique (llvmpipe). PSS lu dans `/proc/<pid>/smaps_rollup`, tous processus compris, après le premier scan.
+
+| | 0.6.0, egui | 0.7.0 par défaut | 0.7.0, `rhi` |
+| --- | --- | --- | --- |
+| Première image | 84 ms | 160 ms | 270 ms |
+| PSS | 122 Mio | 90 Mio | 220 Mio |
+| Dont pont | | 7 Mio | 6 Mio |
+| Processeur au repos, sur 5 s | 0 ms | 0 ms | 0 ms |
+
+Quand un autre programme Quickshell tourne déjà, les bibliothèques sont partagées et le PSS descend à 64 Mio. Avec 5 millions de fichiers, l'arbre occupe 347 Mio dans le pont ; aucune partie n'en est copiée dans la fenêtre. Sur une vraie carte graphique, `rhi` donnera d'autres valeurs.
+
+Défiler de 100 lignes en 3840 × 2160 demande 0,36 s de processeur, soit 4 ms par image.
+
+| Taille | 0.6.0 | 0.7.0 |
+| --- | --- | --- |
+| Trois programmes et `ui/`, compressés (zstd 19) | 9,8 Mio | 6,7 Mio |
+| Les mêmes, installés | 37 Mio | 26,7 Mio |
+
+Le paquet entraîne en contrepartie `quickshell` (6 Mo), `qt6-declarative` (136 Mo), `qt6-base` (68 Mo) et `qt6-wayland` (5 Mo), déjà présents avec hdg-audio ou hdg-nm.
+
+### Règles visuelles
 
 - Aucun contour, cadre ni séparateur. La hiérarchie vient des espaces et de la taille du texte. Seul l'élément qui a le focus du clavier est cerné.
-- Une surface plus claire est réservée aux objets répétés (disques), aux champs et à la modale.
+- Une surface plus claire est réservée à la ligne désignée, aux champs et à la modale.
 - La couleur porte une information : catégorie, état ou évolution. Le reste est en nuances de gris.
 - Une seule action principale par écran. Les actions répétées sur chaque ligne sont de simples textes.
 - Une explication s'affiche là où elle sert : dans la ligne dépliée ou au survol.
-- Tout tient dans la taille minimale de la fenêtre, 1020 × 640.
+- Tout tient en 360 × 400 et s'atteint au clavier.
 
-Les couleurs viennent de la variante opaque de « Verre noir » (hdg-hyprland). Inter et JetBrains Mono sont chargées depuis `/usr/share/fonts`, avec repli sur les polices d'egui.
+Les couleurs viennent de la variante opaque de « Verre noir » (hdg-hyprland).
 
-Les relevés de l'onglet En direct et les appels au helper se font en arrière-plan, à 1,5 s d'intervalle et seulement quand l'onglet est ouvert. Un refus de Polkit arrête le flux fanotify au lieu de redemander l'autorisation.
+### Essais
+
+`scripts/essais.sh` ouvre la vraie fenêtre dans sway sans écran, avec un clavier et une souris virtuels, un dossier personnel jetable et les disques simulés de `scripts/demo-volumes.sh`. Les captures vont dans `target/captures`. Polkit, le helper, Hyprland et les vrais disques ne sont pas couverts.
 
 ## Volumes et santé (`hdg-disk-volumes`)
 

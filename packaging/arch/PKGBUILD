@@ -1,19 +1,18 @@
 # Maintainer: hdg-zero
 pkgname=hdg-disk
-pkgver=0.6.0
+pkgver=0.7.0
 pkgrel=1
 pkgdesc="Gestionnaire de stockage pour Arch Linux : analyse, nettoyage, volumes et santé des disques"
 arch=('x86_64')
 url="https://github.com/hdg-zero/hdg-disk"
 license=('MIT' 'Apache-2.0')
-depends=('polkit' 'dbus' 'systemd' 'pacman-contrib' 'udisks2' 'wayland' 'xdg-utils')
+depends=('polkit' 'dbus' 'systemd' 'pacman-contrib' 'udisks2' 'wayland' 'xdg-utils'
+         'quickshell' 'qt6-declarative' 'inter-font' 'ttf-jetbrains-mono-nerd')
 makedepends=('cargo')
 options=('!debug' '!lto')
 optdepends=(
     'btrfs-progs: mesure des qgroups exclusifs sur btrfs'
     'snapper: gestion des snapshots btrfs'
-    'inter-font: police de l'\''interface'
-    'ttf-jetbrains-mono-nerd: police des chemins et commandes'
     'czkawka-gui: recherche de fichiers en double'
 )
 backup=('etc/hdg-disk/helper.conf')
@@ -45,7 +44,8 @@ package() {
     install -Dm755 target/release/hdg-disk "$pkgdir/usr/bin/hdg-disk"
     install -Dm755 target/release/hdg-disk-gui "$pkgdir/usr/bin/hdg-disk-gui"
     install -Dm755 target/release/hdg-disk-helper "$pkgdir/usr/lib/hdg-disk/hdg-disk-helper"
-    install -dm755 "$pkgdir/var/lib/hdg-disk"
+    install -dm755 "$pkgdir/usr/share/hdg-disk" "$pkgdir/var/lib/hdg-disk"
+    cp -r --no-preserve=ownership ui "$pkgdir/usr/share/hdg-disk/"
 
     install -Dm644 packaging/arch/helper.conf \
         "$pkgdir/etc/hdg-disk/helper.conf"

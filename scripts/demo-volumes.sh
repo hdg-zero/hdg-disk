@@ -31,6 +31,8 @@ for _ in {1..50}; do
     sleep 0.1
 done
 
+# La fenêtre des sources, sauf si une autre est demandée.
+export HDG_DISK_UI="${HDG_DISK_UI:-$root/ui}"
 mkdir "$work/media"
 "${CARGO_TARGET_DIR:-$root/target}/debug/examples/fake_udisks" "$work/media" >"$work/log" &
 service=$!

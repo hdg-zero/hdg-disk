@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    paths: ['packaging/**', 'scripts/**', .github/workflows/package.yml]
+    paths: ['packaging/**', scripts/package.sh, scripts/install.sh, .github/workflows/package.yml]
 
 permissions:
   contents: read
