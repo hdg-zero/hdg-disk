@@ -86,7 +86,7 @@ ColumnLayout {
         model: root.drive.volumes.length
 
         ColumnLayout {
-            id: item
+            id: entry
             required property int index
             readonly property var volume: root.drive.volumes[index] ?? root.blank
             readonly property bool asked: root.prompt !== null && root.prompt.volume === volume.id
@@ -95,12 +95,12 @@ ColumnLayout {
             spacing: 0
 
             VolumeRow {
-                volume: item.volume
+                volume: entry.volume
                 busy: root.busy
             }
             Loader {
                 id: prompt
-                active: item.asked
+                active: entry.asked
                 visible: active
                 Layout.fillWidth: true
                 Layout.leftMargin: root.compact ? 0 : 34
