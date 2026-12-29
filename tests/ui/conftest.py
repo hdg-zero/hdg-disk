@@ -83,6 +83,7 @@ class Desk:
         self.log = folder / "fenetre.log"
         self.trace = folder / "etat.jsonl"
         self.window = None
+        self.seen = set()
         keep = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "WAYLAND", "DISPLAY", "HDG_DISK", "DBUS"))}
         self.env = keep | {
             "HOME": str(self.home),
@@ -168,6 +169,7 @@ class Desk:
         if watched and scanned:
             self.wait("frame", lambda f: f["total"] and not f["progress"], what="premier scan")
         time.sleep(0.5)
+        self.family()
 
     def state(self, topic):
         """Dernier état envoyé à la fenêtre pour ce sujet."""
@@ -250,26 +252,39 @@ class Desk:
     # --- Contrôles -----------------------------------------------------------------------------
 
     def family(self):
-        """Processus de la fenêtre : Quickshell, le pont et leurs enfants."""
+        """Processus de la fenêtre : Quickshell, le pont et leurs enfants.
+
+        Le pont refuse que son environnement soit lu : il est reconnu à son parent, puis gardé en mémoire,
+        pour être encore vu s'il lui survivait.
+        """
         mine = f"XDG_RUNTIME_DIR={self.run_folder}".encode()
-        found = []
+        running = {}
         for folder in Path("/proc").glob("[0-9]*"):
             try:
                 name = (folder / "comm").read_text().strip()
-                if name in ("quickshell", "hdg-disk-gui", "hdg-disk") and _alive(folder) and mine in (folder / "environ").read_bytes():
-                    found.append(int(folder.name))
+                state, parent, *rest = (folder / "stat").read_text().rsplit(")", 1)[1].split()
             except OSError:
                 continue
-        return found
+            if state != "Z":
+                # Avec l'heure de départ, un numéro réutilisé n'est pas confondu.
+                running[int(folder.name)] = (name, int(parent), rest[17])
+        for pid in sorted(running):
+            try:
+                known = mine in Path(f"/proc/{pid}/environ").read_bytes()
+            except OSError:
+                known = False
+            if known:
+                self.seen.add((pid, running[pid][2]))
+        ours = {pid for pid, start in self.seen if pid in running and running[pid][2] == start}
+        while more := {pid for pid, (_, parent, _) in running.items() if parent in ours} - ours:
+            ours |= more
+        self.seen |= {(pid, running[pid][2]) for pid in ours}
+        return [pid for pid in sorted(ours) if running[pid][0] in ("quickshell", "hdg-disk-gui", "hdg-disk")]
 
     def check(self):
         lines = self.log.read_text().splitlines()
         errors = "\n".join(line for line in lines if ERRORS.search(line))
         assert not errors, errors
-
-
-def _alive(folder):
-    return (folder / "stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
 
 
 @pytest.fixture(scope="session", autouse=True)
