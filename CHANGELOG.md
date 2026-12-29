@@ -2,6 +2,12 @@
 
 Format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon [SemVer](https://semver.org/lang/fr/).
 
+## [0.7.1] - 2026-12-29
+
+### Corrigé
+
+- La fenêtre occupe tout l'écran. Le contenu s'arrêtait à 1100 pixels et laissait le reste vide. Jauges, champs, colonnes, panneau de détail et courbe suivent maintenant la taille de la fenêtre.
+
 ## [0.7.0] - 2026-12-29
 
 ### Ajouté
