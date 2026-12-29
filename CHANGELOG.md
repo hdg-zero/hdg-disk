@@ -23,6 +23,7 @@ Format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon 
 
 ### Sécurité
 
+- `zbus` passe à 6.9 (RUSTSEC-2026-0724) : un message D-Bus à l'en-tête inconnu pouvait couper le helper, l'agent ou la fenêtre du bus.
 - La fenêtre ne peut demander qu'une liste fermée d'actions, sur ce qui lui a été montré. Elle n'envoie ni commande ni chemin à nettoyer.
 - La phrase secrète d'un volume part vers `hdg-disk-gui` à chaque frappe : la fenêtre n'en connaît que la longueur. Un processus séparé la transmet à UDisks2 puis s'arrête, et la mémoire de `hdg-disk-gui` ne peut être ni lue par un autre programme de l'utilisateur ni écrite dans un vidage.
 

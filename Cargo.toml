@@ -41,7 +41,7 @@ wayland-backend = "0.3"
 wayland-client = "0.31"
 wayland-scanner = "0.31"
 wayland-server = "0.31"
-zbus = "6.6"
+zbus = "6.9"
 zeroize = "1.8"
 zstd = "0.14"
 
