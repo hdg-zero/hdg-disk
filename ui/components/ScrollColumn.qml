@@ -12,9 +12,6 @@ Flickable {
     property bool scrolls: false
     default property alias content: column.data
     readonly property Item focused: Window.activeFocusItem
-    // Au-delà, l'œil perd le lien entre les deux bouts d'une ligne.
-    property int maximumWidth: 1100
-    readonly property int columnWidth: Math.min(width - 2 * margin, maximumWidth)
     readonly property int margin: width > 620 ? Theme.spacingXl : Theme.spacingLg
 
     contentHeight: column.implicitHeight + Theme.spacingSm + margin
@@ -116,7 +113,7 @@ Flickable {
 
     ColumnLayout {
         id: column
-        width: root.columnWidth
+        width: root.width - 2 * root.margin
         x: root.margin
         y: Theme.spacingSm
         spacing: Theme.spacingLg

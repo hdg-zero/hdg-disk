@@ -57,6 +57,7 @@ FocusScope {
         GrowthChart {
             visible: chart !== null
             Layout.fillWidth: true
+            plotHeight: Math.max(180, root.height * 0.3)
             chart: root.view?.chart ?? null
         }
         GridLayout {

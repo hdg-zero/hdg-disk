@@ -30,6 +30,7 @@ FocusScope {
 
             FilterField {
                 id: filter
+                room: root.width
                 visible: !root.empty
                 onFinished: column.forceActiveFocus()
             }

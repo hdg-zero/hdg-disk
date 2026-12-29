@@ -76,10 +76,9 @@ Control {
             }
         }
         ColumnLayout {
-            Layout.fillWidth: root.compact
+            Layout.fillWidth: true
             Layout.leftMargin: root.inset
             Layout.preferredWidth: 160
-            Layout.maximumWidth: root.compact ? Number.POSITIVE_INFINITY : 160
             spacing: 5
 
             UiText {

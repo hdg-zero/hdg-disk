@@ -58,6 +58,7 @@ FocusScope {
 
                 FilterField {
                     id: filter
+                    room: root.width
                     focus: true
                     visible: (root.view?.known ?? 0) > 0
                     onFinished: list.take()
@@ -168,7 +169,7 @@ FocusScope {
                     }
                     Gauge {
                         visible: !row.compact
-                        implicitWidth: 52
+                        implicitWidth: Math.max(52, row.width * 0.55 - 270)
                         ratio: row.program?.ratio ?? 0
                     }
                     UiText {
@@ -202,7 +203,7 @@ FocusScope {
             id: side
             visible: (root.wide || root.alone) && program !== null
             Layout.fillWidth: !root.wide
-            Layout.preferredWidth: root.wide ? Math.max(260, Math.min(340, root.width * 0.32)) : -1
+            Layout.preferredWidth: root.wide ? Math.max(260, root.width * 0.3) : -1
             Layout.fillHeight: true
             program: root.view?.details ?? null
             closable: !root.wide

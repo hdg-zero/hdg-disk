@@ -6,7 +6,7 @@ import signal
 import time
 
 import pytest
-from conftest import MIB, ROOT, STRANGE, until, write
+from conftest import MIB, ROOT, SCREEN, STRANGE, until, write
 
 VIEWS = ["sources", "programs", "tree", "growth", "live", "volumes"]
 
@@ -138,6 +138,20 @@ def test_narrow_window(desk):
     desk.capture(f"etroit-{size}-nettoyage")
     desk.keys("Escape", "j")
     desk.capture(f"etroit-{size}-journal")
+
+
+@pytest.mark.parametrize("desk", [SCREEN], indirect=True, ids=["plein-ecran"])
+def test_full_screen(desk):
+    desk.open()
+    # Croissance compare deux scans.
+    desk.keys("4", "F5")
+    desk.wait("growth", lambda g: len(g["scans"]) >= 2, what="deux scans comparables")
+    for rank, view in enumerate(VIEWS, 1):
+        desk.keys(str(rank))
+        desk.view(view)
+        desk.capture(f"large-{view}")
+        # Sous la barre du dossier, chaque vue va jusqu'à la marge de droite.
+        assert desk.reach(top=70) > desk.size[0] - 50, view
 
 
 def test_text_is_never_markup():
