@@ -33,6 +33,7 @@ tar -xf "$package" -C "$work/root"
 install -m755 "$work/root/usr/bin/hdg-disk" "$work/root/usr/bin/hdg-disk-gui" \
     "$work/root/usr/lib/hdg-disk/hdg-disk-helper" "$work/$name/bin/"
 cp -R packaging/arch "$work/$name/packaging/"
+cp -R "$work/root/usr/share/hdg-disk/ui" "$work/$name/"
 install -m755 scripts/install.sh "$work/$name/install.sh"
 cp README.md LICENSE* "$work/$name/"
 tar -C "$work" -czf "$out/$name.tar.gz" "$name"
