@@ -18,10 +18,6 @@ impl Marks {
         self.sizes.contains_key(path)
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.sizes.is_empty()
-    }
-
     pub fn insert(&mut self, path: PathBuf, allocated_bytes: u64) {
         self.sizes.insert(path, allocated_bytes);
     }
