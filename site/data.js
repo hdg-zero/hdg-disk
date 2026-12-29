@@ -82,7 +82,7 @@ const CLEANUPS = [
 const NODES = {
   cli: { x: 60, y: 46, w: 190, label: "hdg-disk", sub: "ligne de commande", right: "Utilisateur", text: "Toutes les fonctions en terminal, avec une sortie JSON pour les scripts.", src: "hdg-disk-cli" },
   agent: { x: 283, y: 46, w: 154, label: "agent", sub: "montage automatique", right: "Utilisateur", text: "Monte les disques amovibles dès leur branchement et en prévient par une notification. Lancé par hdg-disk agent, il ne monte rien tant que la session est verrouillée.", src: "hdg-disk-agent" },
-  gui: { x: 470, y: 46, w: 190, label: "hdg-disk-gui", sub: "interface egui", right: "Utilisateur", text: "Les vues, la treemap et la confirmation des nettoyages. Aucune consommation de CPU au repos.", src: "hdg-disk-gui" },
+  gui: { x: 470, y: 46, w: 190, label: "hdg-disk-gui", sub: "fenêtre Quickshell", right: "Utilisateur", text: "La fenêtre Qt Quick affiche, ce programme décide : il garde l’arbre du scan, simule les nettoyages et n’envoie que ce qui est visible. Aucune consommation de CPU au repos.", src: "hdg-disk-gui" },
   core: { x: 34, y: 186, w: 155, label: "core", sub: "scanner et arbre", right: "Utilisateur", text: "Parcourt le disque en parallèle avec statx et range le résultat dans un arbre compact.", src: "hdg-disk-core" },
   sources: { x: 200, y: 186, w: 155, label: "sources", sub: "attribution, nettoyage", right: "Utilisateur", text: "Lit la base pacman, lance les détecteurs, attribue les octets et prépare les nettoyages.", src: "hdg-disk-sources" },
   index: { x: 366, y: 186, w: 155, label: "index", sub: "instantanés, historique", right: "Utilisateur", text: "Garde le dernier scan en zstd et l’historique dans redb, avec une rétention bornée.", src: "hdg-disk-index" },
@@ -101,6 +101,7 @@ const LINKS = [
 ];
 
 const COMMANDS = [
+  ["hdg-disk ui --toggle", "Ouvrir ou fermer la fenêtre, pour un raccourci clavier"],
   ["hdg-disk scan ~ --top 10", "Classer les plus gros dossiers"],
   ["hdg-disk scan / --save", "Enregistrer un scan pour suivre la croissance"],
   ["hdg-disk scan ~ --json --exclude ~/.cache", "Exporter en JSON sans un dossier"],
