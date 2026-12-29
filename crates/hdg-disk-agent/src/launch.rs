@@ -21,7 +21,7 @@ impl Launch {
         let (program, args): (OsString, Vec<OsString>) = match self {
             // `xdg-open` suit l'association du bureau pour `inode/directory`.
             Self::Folder(path) => ("xdg-open".into(), vec![path.into()]),
-            Self::Unlock(device) => (gui(), vec!["--unlock".into(), device.into()]),
+            Self::Unlock(device) => (gui_program(), vec!["--unlock".into(), device.into()]),
         };
         let mut command = Command::new(program);
         command.args(args);
@@ -29,8 +29,8 @@ impl Launch {
     }
 }
 
-/// Interface installée à côté de ce programme, sinon celle du `PATH`.
-fn gui() -> OsString {
+/// Fenêtre installée à côté de ce programme, sinon celle du `PATH`.
+pub fn gui_program() -> OsString {
     std::env::current_exe()
         .ok()
         .map(|path| path.with_file_name(GUI))

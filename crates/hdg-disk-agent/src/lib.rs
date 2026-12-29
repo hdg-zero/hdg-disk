@@ -20,7 +20,7 @@ use hdg_disk_volumes::{Client, Detail, Update, Usage, Volume, VolumeContent, wat
 use zbus::Connection;
 use zbus::connection::Builder;
 
-pub use launch::Launch;
+pub use launch::{Launch, gui_program};
 pub use lock::LockMonitor;
 pub use settings::Settings;
 
